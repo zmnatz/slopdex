@@ -52,7 +52,7 @@ In **Memory Match**, one deal of shuffled face-down cards. Each Pokémon on a Bo
 
 ### Deal
 
-In **Memory Match**, the animation that follows pressing Start. Before Start, a **Board** shows only an outline of each card's spot, previewing the card size, while its cards wait face down in a deck on the top-left spot. On Start they fly one at a time from the deck, in reading order, to their spots. No card can be flipped and the timer stays at 0:00 until the last card lands. A Board dealt because the card size changed after Start sits in its deck for a moment, then deals itself without another Start. Under reduced motion the cards start in their spots and play begins at once. Not to be confused with dealing a Board, which means drawing and shuffling its cards.
+In **Memory Match**, the animation that follows pressing Start. Before Start, a **Board** shows only an outline of each card's spot, previewing the card size, while its cards wait face down in a deck on the top-left spot. On Start they fly one at a time from the deck, in reading order, to their spots. No card can be flipped and the timer stays at 0:00 until the last card lands. A Board that replaces another because the card size changed after Start has no Deal: its cards appear in their spots, in play at once, with the timer back at 0:00. Under reduced motion the cards start in their spots and play begins at once. Not to be confused with dealing a Board, which means drawing and shuffling its cards.
 
 ### Showdown
 

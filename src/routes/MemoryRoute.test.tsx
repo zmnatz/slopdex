@@ -93,16 +93,19 @@ async function renderDealt() {
   return screen.findByRole("button", { name: "Start" }, { timeout: 5000 });
 }
 
-async function waitForDeal() {
-  await waitFor(() => expect((cards()[0].element as HTMLButtonElement).disabled).toBe(false), {
-    timeout: dealDurationMs(cards().length) + 1000,
-  });
-}
-
 /** Press Start and wait for the deal to finish, so the cards can be flipped. */
 async function startAndDeal(startButton: HTMLElement) {
   fireEvent.click(startButton);
-  await waitForDeal();
+  await waitFor(() => expect((cards()[0].element as HTMLButtonElement).disabled).toBe(false), {
+    timeout: dealDurationMs(cards().length) + 500,
+  });
+}
+
+/** The Board is laid out and in play: no Start button, no Deal, cards flippable. */
+function expectInPlay() {
+  expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+  expect(screen.getByTestId("memory-board").getAttribute("aria-busy")).toBe("false");
+  expect(cards().every((c) => !(c.element as HTMLButtonElement).disabled)).toBe(true);
 }
 
 /** Drag the card size slider to `step` (0 = smallest cards) and release it. */
@@ -290,7 +293,7 @@ describe("MemoryRoute", () => {
     { change: "smaller cards", step: 0 },
     { change: "bigger cards", step: 99 },
   ])(
-    "deals again for $change picked after Start, without another Start",
+    "puts $change picked after Start straight into play, without dealing",
     async ({ step }) => {
       setBoardArea(760, 400);
       await startAndDeal(await renderDealt());
@@ -300,24 +303,20 @@ describe("MemoryRoute", () => {
 
       await resizeTo(step);
       await waitFor(() => expect(cards().length).not.toBe(before));
-      expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+      expectInPlay();
       expect(screen.getByRole("timer").textContent).toBe("0:00");
-
-      await waitForDeal();
-      expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
       fireEvent.click(cards()[0].element);
       expect(screen.getAllByLabelText(/face down/)).toHaveLength(cards().length - 1);
     },
     15000,
   );
 
-  it("deals again for a size picked while the cards are still being dealt", async () => {
+  it("ends the Deal when a new size is picked while the cards are still being dealt", async () => {
     setBoardArea(760, 400);
     fireEvent.click(await renderDealt());
     await resizeTo(0);
     await waitFor(() => expect(cards().length).toBeGreaterThan(10));
-    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
-    await waitForDeal();
+    expectInPlay();
   }, 15000);
 
   it("changes the player count after Start, before the first move", async () => {
@@ -340,8 +339,7 @@ describe("MemoryRoute", () => {
     await waitFor(() => expect(screen.queryAllByTestId("memory-card").length).toBeGreaterThan(0), {
       timeout: 8000,
     });
-    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
-    await waitForDeal();
+    expectInPlay();
   }, 30000);
 
   it("keeps the scoreboard up while a resized Board loads", async () => {

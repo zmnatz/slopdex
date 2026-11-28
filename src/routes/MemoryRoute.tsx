@@ -344,18 +344,8 @@ export function MemoryRoute() {
     return `${cols * rows} cards`;
   };
 
-  const {
-    game,
-    status,
-    players,
-    awaitingStart,
-    setPlayers,
-    start,
-    flip,
-    resize,
-    playAgain,
-    retry,
-  } = useMemoryGame(area, stepSize);
+  const { game, status, players, setPlayers, start, flip, resize, playAgain, retry } =
+    useMemoryGame(area, stepSize);
   const screenAngle = useSyncExternalStore(subscribeToScreenAngle, readScreenAngle);
 
   const commitCardSize = (size: number) => {
@@ -486,6 +476,8 @@ export function MemoryRoute() {
           )}
           {board && arrangement && (
             <Box
+              // A new Board gets new elements, so no card carries on a flight from the last one.
+              key={board.id}
               data-testid="memory-board"
               aria-busy={game.phase === "dealing"}
               sx={{
@@ -556,7 +548,7 @@ export function MemoryRoute() {
           </CenteredOverlay>
         )}
 
-        {awaitingStart && (
+        {game?.phase === "ready" && (
           <CenteredOverlay>
             <Button
               variant="contained"

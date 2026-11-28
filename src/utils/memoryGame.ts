@@ -3,8 +3,6 @@ import type { PokemonData } from "./types";
 export const MIN_CARD_SIZE = 64;
 export const CARD_GAP = 8;
 export const MISMATCH_DELAY_MS = 1000;
-/** How long a resized Board sits in its deck, after Start, before its Deal begins. */
-export const DECK_PAUSE_MS = 300;
 /** How long a multiplayer Showdown runs, from the final match until the winner is declared. */
 export const SHOWDOWN_MS = 3000;
 /** Gap between one card leaving the deck and the next, when dealing a small Board. */
@@ -59,6 +57,8 @@ export interface DealOrientation {
 }
 
 export interface Board extends Grid {
+  /** Tells one dealt Board from another. */
+  id: number;
   cards: MemoryCardData[];
   orientation: DealOrientation;
 }
@@ -156,6 +156,8 @@ export function cardSizeSteps(area: Area, maxCards = Number.POSITIVE_INFINITY): 
   return steps;
 }
 
+let boardsDealt = 0;
+
 /** Deal a shuffled Board holding each Pokémon exactly twice. */
 export function dealBoard(
   pokemon: readonly MemoryPokemon[],
@@ -166,7 +168,7 @@ export function dealBoard(
     { key: `${p.id}-a`, pokemon: p },
     { key: `${p.id}-b`, pokemon: p },
   ]);
-  return { ...grid, cards: shuffle(cards), orientation };
+  return { ...grid, id: ++boardsDealt, cards: shuffle(cards), orientation };
 }
 
 function newScores(players: PlayerCount): number[] {
