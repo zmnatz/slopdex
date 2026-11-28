@@ -1,4 +1,5 @@
 import MenuIcon from "@mui/icons-material/Menu";
+import MenuOpenIcon from "@mui/icons-material/MenuOpen";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -10,12 +11,35 @@ import Typography from "@mui/material/Typography";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { QueryErrorResetBoundary, useIsFetching } from "@tanstack/react-query";
-import { Outlet, useParams } from "@tanstack/react-router";
-import { Suspense, useCallback, useState } from "react";
+import { Outlet, useMatchRoute, useParams } from "@tanstack/react-router";
+import { Suspense, useCallback, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ErrorBoundary } from "react-error-boundary";
 import { HomeLink } from "../components/HomeLink";
+import { ShortcutsHelp } from "../components/ShortcutsHelp";
 import { Sidebar } from "../components/Sidebar";
 import { usePokemonList } from "../hooks/usePokemonList";
+import { useShortcuts } from "../hooks/useShortcuts";
+import { focusContent } from "../utils/keyboard";
+import { GAME_SHORTCUTS, POKEMON_SHORTCUTS, SIDEBAR_SHORTCUTS } from "../utils/shortcuts";
+
+const SIDEBAR_STORAGE_KEY = "slopdex.sidebar.open";
+
+function readSidebarOpen(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+function saveSidebarOpen(open: boolean) {
+  try {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, String(open));
+  } catch {
+    // Without storage the choice just isn't remembered.
+  }
+}
 
 function CenteredMessage({ children }: { children: React.ReactNode }) {
   return (
@@ -61,6 +85,9 @@ export function AppLayout() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [desktopOpen, setDesktopOpen] = useState(readSidebarOpen);
+  const sidebarOpen = isMobile ? mobileOpen : desktopOpen;
+  const searchRef = useRef<HTMLInputElement>(null);
   const { filteredPokemon, error: listError } = usePokemonList();
   // Non-strict: resolves to { id: string } on /pokemon/$id, {} on /.
   // The URL is the sole source of truth for which Pokémon is selected.
@@ -88,8 +115,47 @@ export function AppLayout() {
       },
     }) > 0;
 
-  const openMobileDrawer = useCallback(() => setMobileOpen(true), []);
   const closeMobileDrawer = useCallback(() => setMobileOpen(false), []);
+
+  const setSidebarOpen = (open: boolean) => {
+    if (isMobile) {
+      setMobileOpen(open);
+    } else {
+      setDesktopOpen(open);
+      saveSidebarOpen(open);
+    }
+  };
+
+  const leaveSidebar = useCallback(() => {
+    // Flushed so a closing drawer hands focus back before the content takes it.
+    flushSync(() => setMobileOpen(false));
+    focusContent();
+  }, []);
+
+  useShortcuts((event) => {
+    if (event.key === "/") {
+      event.preventDefault();
+      // Flushed so the sidebar is showing by the time the search is focused.
+      flushSync(() => setSidebarOpen(true));
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    } else if (event.key.toLowerCase() === "s" && !event.repeat) {
+      const focusWasInside = document.activeElement?.closest(".MuiDrawer-root") != null;
+      flushSync(() => setSidebarOpen(!sidebarOpen));
+      if (sidebarOpen && focusWasInside) focusContent();
+    }
+  });
+
+  const onGame = Boolean(useMatchRoute()({ to: "/game" }));
+  const help = (
+    <ShortcutsHelp
+      sections={[
+        ...(onGame ? [GAME_SHORTCUTS] : []),
+        ...(selectedId ? [POKEMON_SHORTCUTS] : []),
+        SIDEBAR_SHORTCUTS,
+      ]}
+    />
+  );
 
   return (
     <Box sx={{ display: "flex", height: "100vh", width: "100vw", overflow: "hidden" }}>
@@ -107,7 +173,7 @@ export function AppLayout() {
               color="inherit"
               edge="start"
               aria-label="Open menu"
-              onClick={openMobileDrawer}
+              onClick={() => setMobileOpen(true)}
               sx={{ mr: 1 }}
             >
               <MenuIcon />
@@ -119,6 +185,7 @@ export function AppLayout() {
             >
               <HomeLink />
             </Typography>
+            <Box sx={{ ml: "auto" }}>{help}</Box>
           </Toolbar>
         </AppBar>
       )}
@@ -126,14 +193,53 @@ export function AppLayout() {
         filteredPokemon={filteredPokemon}
         selectedId={selectedId ?? null}
         variant={isMobile ? "temporary" : "permanent"}
-        open={mobileOpen}
+        open={sidebarOpen}
         onClose={closeMobileDrawer}
+        searchRef={searchRef}
+        onLeave={leaveSidebar}
         onNavigate={isMobile ? closeMobileDrawer : undefined}
       />
-      <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
+      <Box
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          minWidth: 0,
+          position: "relative",
+        }}
+      >
         {isMobile && <Toolbar />}
+        {!isMobile && (
+          // Stacked in the main area's left padding, clear of the content.
+          <Box
+            sx={{
+              position: "absolute",
+              top: 8,
+              left: 3,
+              zIndex: 1,
+              display: "flex",
+              flexDirection: "column",
+              gap: 0.5,
+              color: "primary.dark",
+            }}
+          >
+            <IconButton
+              aria-label={desktopOpen ? "Hide sidebar" : "Show sidebar"}
+              aria-expanded={desktopOpen}
+              title={`${desktopOpen ? "Hide" : "Show"} sidebar (S)`}
+              color="inherit"
+              size="small"
+              onClick={() => setSidebarOpen(!desktopOpen)}
+            >
+              {desktopOpen ? <MenuOpenIcon /> : <MenuIcon />}
+            </IconButton>
+            {help}
+          </Box>
+        )}
         <Box
           component="main"
+          // Focusable so the arrow keys can scroll it.
+          tabIndex={-1}
           sx={{
             flex: 1,
             overflowY: "auto",
@@ -142,6 +248,8 @@ export function AppLayout() {
             alignItems: "flex-start",
             p: { xs: 2, sm: 5 },
             background: "radial-gradient(circle, #ffffff 0%, #dcdcdc 100%)",
+            outline: "none",
+            "&:focus-visible": { boxShadow: "inset 0 0 0 3px rgba(44, 160, 220, 0.6)" },
           }}
         >
           {listError ? (

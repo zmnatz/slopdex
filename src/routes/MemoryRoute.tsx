@@ -8,11 +8,14 @@ import Slider from "@mui/material/Slider";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
+import { useTheme } from "@mui/material/styles";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MemoryCard } from "../components/MemoryCard";
 import { MemoryShowdown } from "../components/MemoryShowdown";
+import { ShortcutsHelp } from "../components/ShortcutsHelp";
 import { TOTAL_POKEMON } from "../hooks/useGameRound";
 import { readScreenAngle, useMemoryGame } from "../hooks/useMemoryGame";
+import { useSelectedCard } from "../hooks/useSelectedCard";
 import { LinkedIconButton } from "../utils/linkedComponents";
 import {
   type Area,
@@ -36,10 +39,13 @@ import {
   teams,
   winners,
 } from "../utils/memoryGame";
+import { MEMORY_SHORTCUTS } from "../utils/shortcuts";
 
 const SOLO_MATCH_COLOR = "#43a047";
 const PLAYER_COLORS = ["#1e88e5", "#fb8c00", "#43a047", "#8e24aa"];
 const playerName = (player: number) => `Player ${player + 1}`;
+
+const BUTTON_FOCUS_SX = { outline: "4px solid #1c1c2e", outlineOffset: 3 } as const;
 
 function Scoreboard({ players, game }: { players: number; game: GameState | null }) {
   return (
@@ -132,6 +138,7 @@ function CardSpot({
   cols,
   side,
   phase,
+  raised,
   children,
 }: {
   /** Index in on-screen reading order, which is also the order cards are dealt. */
@@ -140,6 +147,8 @@ function CardSpot({
   cols: number;
   side: number;
   phase: Phase;
+  /** Lifts the selected card's ring over its neighbors. */
+  raised: boolean;
   children: React.ReactNode;
 }) {
   const inDeck = phase === "ready";
@@ -148,7 +157,8 @@ function CardSpot({
   const y = -Math.floor(position / cols) * pitch;
   const delay = `${position * dealStaggerMs(cardCount)}ms`;
   return (
-    <Box sx={{ position: "relative" }}>
+    // Above every dealt card, whose z-indexes stay below twice the card count.
+    <Box sx={{ position: "relative", zIndex: raised ? cardCount * 3 : undefined }}>
       {(inDeck || phase === "dealing") && <SpotOutline side={side} />}
       <Box
         sx={{
@@ -180,6 +190,14 @@ function ResultCard({
   onPlayAgain: () => void;
   delayMs?: number;
 }) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // Focused only once the result has faded in, so a quick second press of the
+  // key that flipped the last card doesn't deal a new Board.
+  useEffect(() => {
+    const timer = setTimeout(() => buttonRef.current?.focus(), delayMs + 300);
+    return () => clearTimeout(timer);
+  }, [delayMs]);
+
   return (
     <Fade in timeout={300} style={{ transitionDelay: `${delayMs}ms` }}>
       <Paper
@@ -204,11 +222,12 @@ function ResultCard({
           </Typography>
         )}
         <Button
+          ref={buttonRef}
           variant="contained"
           color="secondary"
           size="large"
           onClick={onPlayAgain}
-          sx={{ fontWeight: 900 }}
+          sx={{ fontWeight: 900, "&:focus-visible": BUTTON_FOCUS_SX }}
         >
           Play Again
         </Button>
@@ -321,6 +340,7 @@ function CenteredOverlay({ children }: { children: React.ReactNode }) {
 }
 
 export function MemoryRoute() {
+  const theme = useTheme();
   const { ref: boardAreaRef, area } = useMeasuredArea();
   const [cardSize, setCardSize] = useState(
     () =>
@@ -370,6 +390,22 @@ export function MemoryRoute() {
         )
       : null;
   const side = arrangement && area ? cardSideFor(area, arrangement) : 0;
+  const { boardRef, selected, marked, hover, follow, show } = useSelectedCard(
+    game,
+    arrangement,
+    flip,
+  );
+  const selectColor =
+    game && game.players > 1 ? PLAYER_COLORS[game.currentPlayer] : theme.palette.primary.main;
+
+  // Start takes focus whenever a Board is waiting for it and nothing else has it.
+  const startRef = useRef<HTMLButtonElement>(null);
+  const readyBoardId = game?.phase === "ready" ? game.board.id : null;
+  useEffect(() => {
+    if (readyBoardId !== null && document.activeElement === document.body) {
+      startRef.current?.focus();
+    }
+  }, [readyBoardId]);
   const locked = game?.firstMoveMade ?? false;
   // While the slider is dragged, or a Board is loading, outline the grid it will deal.
   const previewGrid =
@@ -455,6 +491,7 @@ export function MemoryRoute() {
             }}
           />
         </Box>
+        <ShortcutsHelp sections={[MEMORY_SHORTCUTS]} />
         <Timer game={game} />
       </Box>
 
@@ -476,6 +513,8 @@ export function MemoryRoute() {
           )}
           {board && arrangement && (
             <Box
+              ref={boardRef}
+              onKeyUp={(event) => event.key === "Tab" && show()}
               // A new Board gets new elements, so no card carries on a flight from the last one.
               key={board.id}
               data-testid="memory-board"
@@ -502,6 +541,7 @@ export function MemoryRoute() {
                     cols={arrangement.cols}
                     side={side}
                     phase={game.phase}
+                    raised={marked === cardIndex}
                   >
                     <MemoryCard
                       index={cardIndex}
@@ -516,7 +556,12 @@ export function MemoryRoute() {
                           : SOLO_MATCH_COLOR
                       }
                       faceUp={matched || game.flipped.includes(cardIndex)}
-                      disabled={game.phase !== "playing" || matched}
+                      disabled={game.phase !== "playing"}
+                      selected={marked === cardIndex}
+                      selectColor={selectColor}
+                      tabStop={selected === cardIndex}
+                      onHover={hover}
+                      onFocusCard={follow}
                       onFlip={flip}
                     />
                   </CardSpot>
@@ -551,11 +596,23 @@ export function MemoryRoute() {
         {game?.phase === "ready" && (
           <CenteredOverlay>
             <Button
+              ref={startRef}
               variant="contained"
               color="secondary"
               size="large"
-              onClick={start}
-              sx={{ fontWeight: 900, fontSize: 24, px: 5, py: 1.5, boxShadow: 6 }}
+              onClick={(event) => {
+                // Started from the keyboard, so mark the first card as soon as it's dealt.
+                if (event.detail === 0) show();
+                start();
+              }}
+              sx={{
+                fontWeight: 900,
+                fontSize: 24,
+                px: 5,
+                py: 1.5,
+                boxShadow: 6,
+                "&:focus-visible": BUTTON_FOCUS_SX,
+              }}
             >
               Start
             </Button>

@@ -12,6 +12,7 @@ import {
   gameReducer,
   newGame,
   quarterTurns,
+  stepInGrid,
   teams,
   type GameState,
   type MemoryPokemon,
@@ -317,5 +318,21 @@ describe("formatElapsed", () => {
     expect(formatElapsed(9999)).toBe("0:09");
     expect(formatElapsed(154000)).toBe("2:34");
     expect(formatElapsed(3725000)).toBe("62:05");
+  });
+});
+
+describe("stepInGrid", () => {
+  const grid = { cols: 3, rows: 2 };
+
+  it("steps a column or a row in reading order", () => {
+    expect(stepInGrid(grid, 0, { dx: 1, dy: 0 })).toBe(1);
+    expect(stepInGrid(grid, 1, { dx: 0, dy: 1 })).toBe(4);
+  });
+
+  it("stops at the edges without wrapping", () => {
+    expect(stepInGrid(grid, 2, { dx: 1, dy: 0 })).toBe(2);
+    expect(stepInGrid(grid, 3, { dx: -1, dy: 0 })).toBe(3);
+    expect(stepInGrid(grid, 1, { dx: 0, dy: -1 })).toBe(1);
+    expect(stepInGrid(grid, 4, { dx: 0, dy: 1 })).toBe(4);
   });
 });

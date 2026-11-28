@@ -31,6 +31,7 @@ vi.stubGlobal(
     play() {
       return Promise.resolve();
     }
+    pause() {}
   },
 );
 
@@ -122,5 +123,76 @@ describe("GameRoute", () => {
     expect(screen.getByAltText("Mystery Pokémon").getAttribute("src")).toBe(
       "data:image/png;base64,QUJD",
     );
+  });
+});
+
+describe("GameRoute keyboard", () => {
+  const press = (key: string) =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key });
+  const masked = () => screen.queryByRole("button", { name: "Flip" }) && card().dataset.masked;
+  const card = () => screen.getByTestId("flip-card");
+
+  it("selects the card on arrival", async () => {
+    await renderGame();
+    expect(document.activeElement).toBe(card());
+  });
+
+  it.each([" ", "Enter"])("reveals, then draws the next Pokémon, with %j", async (key) => {
+    vi.useFakeTimers();
+    try {
+      await renderGame();
+      press(key);
+      expect(masked()).toBe("false");
+      press(key);
+      act(() => vi.advanceTimersByTime(700));
+      expect(masked()).toBe("true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("flips between hidden and revealed with F", async () => {
+    await renderGame();
+    press("f");
+    expect(masked()).toBe("false");
+    press("F");
+    expect(masked()).toBe("true");
+  });
+
+  it("replays the cry with C", async () => {
+    const play = vi.spyOn(Audio.prototype, "play");
+    await renderGame();
+    play.mockClear();
+    press("c");
+    expect(play).toHaveBeenCalledTimes(1);
+    play.mockRestore();
+  });
+
+  it("leaves Space and Enter to a focused button", async () => {
+    await renderGame();
+    act(() => screen.getByRole("button", { name: "View Moves" }).focus());
+    press("Enter");
+    press(" ");
+    expect(masked()).toBe("true");
+  });
+
+  it("takes focus back after a mouse click on a button", async () => {
+    await renderGame();
+    const button = screen.getByRole("button", { name: "Play cry" });
+    act(() => button.focus());
+    fireEvent.click(button, { detail: 1 });
+    await vi.waitFor(() => expect(document.activeElement).toBe(card()));
+  });
+
+  it("takes focus back when the Moves dialog closes, ignoring keys while it's open", async () => {
+    await renderGame();
+    const button = screen.getByRole("button", { name: "View Moves" });
+    act(() => button.focus());
+    fireEvent.click(button);
+    press("f");
+    expect(masked()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(card()));
+    expect(masked()).toBe("true");
   });
 });

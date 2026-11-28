@@ -306,6 +306,21 @@ export function arrangeCards({ cols, rows }: Grid, turns: number): Arrangement {
   return { cols: displayCols, rows: displayRows, order };
 }
 
+/**
+ * The position reached by stepping `dx` columns and `dy` rows from `position`
+ * (in reading order), stopping at the edges of the grid.
+ */
+export function stepInGrid(
+  { cols, rows }: Grid,
+  position: number,
+  { dx, dy }: { dx: number; dy: number },
+): number {
+  const clamp = (value: number, count: number) => Math.min(count - 1, Math.max(0, value));
+  const col = clamp((position % cols) + dx, cols);
+  const row = clamp(Math.floor(position / cols) + dy, rows);
+  return row * cols + col;
+}
+
 export function formatElapsed(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
   const minutes = Math.floor(totalSeconds / 60);

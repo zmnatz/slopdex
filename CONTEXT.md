@@ -32,7 +32,7 @@ An individual game title a Pokémon appears in (e.g. `red`, `gold`, `scarlet`), 
 
 ### Round
 
-In **Who's That Pokémon?**, one draw→reveal cycle: a random Pokémon is drawn, shown obscured, revealed on click, then replaced by the next "Next" press. Rounds are independent — the pool is always all 1025 Pokémon, unaffected by the sidebar's filters, and a round never scores a guess.
+In **Who's That Pokémon?**, one draw→reveal cycle: a random Pokémon is drawn, shown obscured, revealed when the player continues, then replaced when they continue again. Rounds are independent — the pool is always all 1025 Pokémon, unaffected by the sidebar's filters, and a round never scores a guess.
 
 ### Who's That Pokémon?
 
@@ -57,6 +57,10 @@ In **Memory Match**, the animation that follows pressing Start. Before Start, a 
 ### Showdown
 
 In multiplayer **Memory Match**, the short animation after the final match. Each player's team (the Pokémon of the **Pairs** they matched) charges the centre and they clash three times. Then the winner's team leaps and the others fall and grey out; teams sharing the lead bounce instead. The result (the winner or tie, and the final score) is declared a few seconds after the final match. Skipped under reduced motion.
+
+### Selected card
+
+In **Memory Match**, the one card on a **Board** currently marked by the keyboard or mouse: the card that would be flipped next. There is never more than one, and it may be a matched card, which cannot be flipped.
 
 ### Pair
 

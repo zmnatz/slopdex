@@ -7,6 +7,7 @@ import { GameIdentityCard } from "../components/GameIdentityCard";
 import { useArtwork } from "../hooks/useArtwork";
 import { buildQueue, refillQueue, useGameRound, usePrefetchBatch } from "../hooks/useGameRound";
 import { playCry } from "../utils/cry";
+import { focusContent } from "../utils/keyboard";
 import type { PokemonData, SpeciesData } from "../utils/types";
 
 interface Round {
@@ -69,8 +70,8 @@ export function GameRoute() {
         Who&apos;s That Pokémon?
       </Typography>
       <Typography sx={{ color: "#666", mb: 3 }}>
-        Guess who it is from the clues, then click the card to flip it over — click again to hide
-        it.
+        Guess who it is from the clues, then click the card or press Space to flip it over. Do it
+        again for the next Pokémon.
       </Typography>
 
       {round ? (
@@ -84,7 +85,12 @@ export function GameRoute() {
             onNext={drawPokemon}
           />
           <DetailCard>
-            <DetailBody pokeData={round.pokeData} speciesData={round.speciesData} evoChain={[]} />
+            <DetailBody
+              pokeData={round.pokeData}
+              speciesData={round.speciesData}
+              evoChain={[]}
+              onDialogClose={focusContent}
+            />
           </DetailCard>
         </>
       ) : (

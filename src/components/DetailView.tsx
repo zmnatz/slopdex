@@ -9,7 +9,7 @@ import LinearProgress from "@mui/material/LinearProgress";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { LinkedButtonBase } from "../utils/linkedComponents";
 import type { EvolutionStep, PokemonData, SpeciesData } from "../utils/types";
 import { GamesModal } from "./GamesModal";
@@ -26,6 +26,8 @@ export interface DetailBodyProps {
   pokeData: PokemonData;
   speciesData: SpeciesData;
   evoChain: EvolutionStep[];
+  /** Called once the Moves or Games dialog has closed. */
+  onDialogClose?: () => void;
 }
 
 function InfoTile({ label, value }: { label: string; value: ReactNode }) {
@@ -86,8 +88,18 @@ export function DetailCard({ children }: { children: ReactNode }) {
   );
 }
 
-export function DetailBody({ pokeData, speciesData, evoChain }: DetailBodyProps) {
+export function DetailBody({ pokeData, speciesData, evoChain, onDialogClose }: DetailBodyProps) {
   const [openModal, setOpenModal] = useState<"moves" | "games" | null>(null);
+  // Reported from an effect, after the dialog has handed focus back to its button.
+  const dialogWasOpen = useRef(false);
+  useEffect(() => {
+    if (openModal) {
+      dialogWasOpen.current = true;
+    } else if (dialogWasOpen.current) {
+      dialogWasOpen.current = false;
+      onDialogClose?.();
+    }
+  }, [openModal, onDialogClose]);
   const genName = speciesData?.generation?.name?.split("-").pop()?.toUpperCase() ?? "";
   const heightM = (pokeData.height / 10).toFixed(1);
   const weightKg = (pokeData.weight / 10).toFixed(1);

@@ -24,8 +24,13 @@ export const MemoryCard = memo(function MemoryCard({
   matched,
   matchColor,
   disabled,
+  selected,
+  selectColor,
+  tabStop,
   index,
   onFlip,
+  onHover,
+  onFocusCard,
 }: {
   position: number;
   name: string;
@@ -35,16 +40,35 @@ export const MemoryCard = memo(function MemoryCard({
   matched: boolean;
   /** Outline color of a matched card; identifies who matched it in multiplayer. */
   matchColor: string;
+  /** The Board isn't in play. A matched card stays focusable, so isn't disabled. */
   disabled: boolean;
+  /** Marked as the card that would be flipped next. */
+  selected: boolean;
+  selectColor: string;
+  /** Whether this card is the one that Tab reaches on the Board. */
+  tabStop: boolean;
   index: number;
   onFlip: (index: number) => void;
+  /** Called when the mouse moves over this card. */
+  onHover: (index: number) => void;
+  onFocusCard: (index: number) => void;
 }) {
   const state = matched ? `${name}, matched` : faceUp ? name : "face down";
   return (
     <ButtonBase
       disableRipple
       disabled={disabled}
+      aria-disabled={disabled || matched}
+      tabIndex={tabStop ? 0 : -1}
       onClick={() => onFlip(index)}
+      onFocus={() => onFocusCard(index)}
+      onPointerMove={(event) => {
+        if (event.pointerType !== "touch" && !disabled) onHover(index);
+      }}
+      // Space flips on key down; this stops it also clicking the card on key up.
+      onKeyUp={(event) => event.key === " " && event.preventDefault()}
+      data-card-index={index}
+      data-selected={selected || undefined}
       aria-label={`Card ${position}, ${state}`}
       data-testid="memory-card"
       sx={{
@@ -53,7 +77,14 @@ export const MemoryCard = memo(function MemoryCard({
         height: side,
         borderRadius: `${Math.round(side * 0.12)}px`,
         perspective: `${side * 5}px`,
-        "&:focus-visible": { outline: "3px solid", outlineColor: "secondary.main" },
+        cursor: matched ? "default" : "pointer",
+        // The selected card shows where the keyboard is, so there's no other focus ring.
+        outline: selected ? `5px solid ${selectColor}` : "none",
+        outlineOffset: 2,
+        transform: selected ? "translateY(-4px) scale(1.06)" : "none",
+        boxShadow: selected ? "0 10px 20px rgba(0,0,0,0.35)" : "none",
+        transition: "transform 0.12s, box-shadow 0.12s",
+        "@media (prefers-reduced-motion: reduce)": { transition: "none" },
       }}
     >
       <Box

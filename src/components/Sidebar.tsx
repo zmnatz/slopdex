@@ -18,7 +18,9 @@ import Select from "@mui/material/Select";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { memo, useMemo } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { memo, type Ref, useCallback, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useFilters } from "../hooks/FiltersContext";
 import { DRAWER_WIDTH } from "../theme";
 import { GEN_RANGES } from "../utils/constants";
@@ -32,6 +34,9 @@ interface SidebarProps {
   variant: "permanent" | "temporary";
   open: boolean;
   onClose: () => void;
+  searchRef?: Ref<HTMLInputElement>;
+  /** Called when Escape is pressed with no search to clear, to move on to the page content. */
+  onLeave?: () => void;
   /** Called after navigating to a Pokémon or home — used to close the drawer on mobile. */
   onNavigate?: () => void;
 }
@@ -40,20 +45,39 @@ interface PokemonRowProps {
   id: string;
   name: string;
   active: boolean;
+  /** Whether this row is the one that Tab reaches in the list. */
+  tabStop: boolean;
+  onFocusItem: (key: string) => void;
   onNavigate?: () => void;
 }
+
+/** A ring that stands out against the red list. */
+const FOCUS_RING_SX = { outline: "3px solid #ffd600", outlineOffset: -3 } as const;
+
+const pokemonKey = (id: string) => `pokemon:${id}`;
+const generationKey = (name: string) => `generation:${name}`;
 
 /**
  * Memoized so that selecting a Pokémon only re-renders the previously- and
  * newly-active rows, not all ~1000 rows across every expanded generation.
  */
-const PokemonRow = memo(function PokemonRow({ id, name, active, onNavigate }: PokemonRowProps) {
+const PokemonRow = memo(function PokemonRow({
+  id,
+  name,
+  active,
+  tabStop,
+  onFocusItem,
+  onNavigate,
+}: PokemonRowProps) {
   return (
     <LinkedListItemButton
       to="/pokemon/$id"
       params={{ id }}
       onClick={onNavigate}
       selected={active}
+      data-nav={pokemonKey(id)}
+      tabIndex={tabStop ? 0 : -1}
+      onFocus={() => onFocusItem(pokemonKey(id))}
       sx={{
         color: "#fff",
         borderLeft: "10px solid transparent",
@@ -64,6 +88,7 @@ const PokemonRow = memo(function PokemonRow({ id, name, active, onNavigate }: Po
         },
         "&.Mui-selected:hover": { bgcolor: "rgba(0,0,0,0.2)" },
         "&:hover": { bgcolor: "rgba(0,0,0,0.2)", borderLeftColor: "#fff" },
+        "&:focus-visible": { ...FOCUS_RING_SX, borderLeftColor: "#fff" },
       }}
     >
       <ListItemAvatar>
@@ -113,6 +138,8 @@ export const Sidebar = memo(function Sidebar({
   variant,
   open,
   onClose,
+  searchRef,
+  onLeave,
   onNavigate,
 }: SidebarProps) {
   const { searchTerm, setSearchTerm, genFilter, setGenFilter, typeFilter, setTypeFilter, types } =
@@ -130,10 +157,92 @@ export const Sidebar = memo(function Sidebar({
     [filteredPokemon],
   );
 
+  const navigate = useNavigate();
+  const listRef = useRef<HTMLDivElement>(null);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const onFocusItem = useCallback((key: string) => setFocusedKey(key), []);
+
+  const setExpanded = (name: string, expanded: boolean) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (expanded) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+
+  /** The headings and rows the arrow keys move through: everything not folded away. */
+  const navKeys = useMemo(
+    () =>
+      new Set(
+        pokemonByGen.flatMap(({ gen, pokemon }) => [
+          generationKey(gen.name),
+          ...(collapsed.has(gen.name)
+            ? []
+            : pokemon.map((p) => pokemonKey(pokemonIdFromUrl(p.url)))),
+        ]),
+      ),
+    [pokemonByGen, collapsed],
+  );
+  // The whole list is a single Tab stop: the item last focused, else the
+  // selected Pokémon, else the first heading.
+  const tabStopKey =
+    [focusedKey, selectedId && pokemonKey(selectedId)].find((key) => key && navKeys.has(key)) ??
+    navKeys.values().next().value;
+
+  const navItems = () =>
+    Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-nav]") ?? []).filter((el) =>
+      navKeys.has(el.dataset.nav ?? ""),
+    );
+
+  /** Open the first Pokémon the search found, leaving focus on its row. */
+  const openFirstMatch = () => {
+    const first = pokemonByGen[0];
+    if (!searchTerm || !first) return;
+    const id = pokemonIdFromUrl(first.pokemon[0].url);
+    flushSync(() => setExpanded(first.gen.name, true));
+    listRef.current?.querySelector<HTMLElement>(`[data-nav="${pokemonKey(id)}"]`)?.focus();
+    void navigate({ to: "/pokemon/$id", params: { id } });
+    onNavigate?.();
+  };
+
+  const onSearchKeyDown = (event: React.KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      openFirstMatch();
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      const items = navItems();
+      const firstResult = items.find((el) => el.dataset.nav?.startsWith("pokemon:"));
+      (firstResult ?? items[0])?.focus();
+    }
+  };
+
+  const onListKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    const items = navItems();
+    const current = items.indexOf(event.target as HTMLElement);
+    items[current + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
+  };
+
+  const onSidebarKeyDown = (event: React.KeyboardEvent) => {
+    // The filter dropdowns are portals, whose Escape only closes them.
+    if (event.key !== "Escape" || !event.currentTarget.contains(event.target as Node)) return;
+    event.preventDefault();
+    // Keeps the drawer on narrow screens open while there's a search to clear.
+    event.stopPropagation();
+    if (searchTerm) setSearchTerm("");
+    else onLeave?.();
+  };
+
   const content = (
     <Box
       component="aside"
       aria-label="Pokédex sidebar"
+      onKeyDown={onSidebarKeyDown}
       sx={{ display: "flex", flexDirection: "column", height: "100%", bgcolor: "primary.main" }}
     >
       <Box sx={{ bgcolor: "primary.dark", color: "#fff", textAlign: "center", py: 3, px: 2.5 }}>
@@ -164,6 +273,8 @@ export const Sidebar = memo(function Sidebar({
           aria-label="Search Pokémon"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
+          onKeyDown={onSearchKeyDown}
+          inputRef={searchRef}
           size="small"
           fullWidth
           sx={{ bgcolor: "#fff", borderRadius: 1.5 }}
@@ -208,11 +319,12 @@ export const Sidebar = memo(function Sidebar({
           </FormControl>
         </Stack>
       </Box>
-      <Box sx={{ flex: 1, overflowY: "auto" }}>
+      <Box ref={listRef} onKeyDown={onListKeyDown} sx={{ flex: 1, overflowY: "auto" }}>
         {pokemonByGen.map(({ gen, pokemon }) => (
           <Accordion
             key={gen.name}
-            defaultExpanded
+            expanded={!collapsed.has(gen.name)}
+            onChange={(_, expanded) => setExpanded(gen.name, expanded)}
             disableGutters
             square
             sx={{
@@ -224,7 +336,10 @@ export const Sidebar = memo(function Sidebar({
           >
             <AccordionSummary
               expandIcon={<ExpandMoreIcon sx={{ color: "#fff" }} />}
-              sx={{ bgcolor: "rgba(0,0,0,0.1)" }}
+              data-nav={generationKey(gen.name)}
+              tabIndex={tabStopKey === generationKey(gen.name) ? 0 : -1}
+              onFocus={() => onFocusItem(generationKey(gen.name))}
+              sx={{ bgcolor: "rgba(0,0,0,0.1)", "&:focus-visible": FOCUS_RING_SX }}
             >
               <Box sx={{ display: "flex", justifyContent: "space-between", width: "100%", pr: 1 }}>
                 <Typography sx={{ fontWeight: "bold", fontSize: 16, textTransform: "uppercase" }}>
@@ -243,6 +358,8 @@ export const Sidebar = memo(function Sidebar({
                       id={id}
                       name={p.name}
                       active={selectedId === id}
+                      tabStop={tabStopKey === pokemonKey(id)}
+                      onFocusItem={onFocusItem}
                       onNavigate={onNavigate}
                     />
                   );
@@ -257,12 +374,14 @@ export const Sidebar = memo(function Sidebar({
 
   return (
     <Drawer
-      variant={variant}
-      open={variant === "permanent" ? true : open}
+      // "persistent" is a docked drawer that can slide away.
+      variant={variant === "permanent" ? "persistent" : variant}
+      open={open}
       onClose={onClose}
       ModalProps={variant === "temporary" ? { keepMounted: true } : undefined}
       sx={{
-        width: variant === "permanent" ? DRAWER_WIDTH : undefined,
+        width: variant === "permanent" ? (open ? DRAWER_WIDTH : 0) : undefined,
+        transition: "width 0.2s",
         flexShrink: 0,
         "& .MuiDrawer-paper": {
           width: { xs: "85vw", sm: DRAWER_WIDTH },

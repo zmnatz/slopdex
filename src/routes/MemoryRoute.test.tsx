@@ -197,7 +197,7 @@ describe("MemoryRoute", () => {
     fireEvent.click(first.element);
     fireEvent.click(partner.element);
     expect(screen.getAllByLabelText(/matched/)).toHaveLength(2);
-    expect((first.element as HTMLButtonElement).disabled).toBe(true);
+    expect(first.element.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("flips a mismatch back after the delay", async () => {
@@ -457,4 +457,125 @@ describe("MemoryRoute", () => {
     expect(status.textContent).toContain("Player 1 & Player 2 tie!");
     expect(status.textContent).toContain("Final score: 2 – 2 – 0");
   }, 15000);
+});
+
+describe("MemoryRoute keyboard", () => {
+  const press = (key: string, options: KeyboardEventInit = {}) =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key, ...options });
+
+  /** The position (1-based) of the marked card, or null when none is marked. */
+  const marked = () => {
+    const all = screen.getAllByTestId("memory-card");
+    const found = all.filter((card) => card.dataset.selected);
+    expect(found.length).toBeLessThanOrEqual(1);
+    return found.length ? all.indexOf(found[0]) + 1 : null;
+  };
+
+  /** Deal a 3×2 Board and wait until it's in play. Starting by keyboard marks a card. */
+  async function startBoard() {
+    setBoardArea(450, 300);
+    await startAndDeal(await renderDealt());
+    expect(screen.getAllByTestId("memory-card")).toHaveLength(6);
+  }
+
+  it("selects Start on load, then the top-left card once dealt", async () => {
+    const startButton = await renderDealt();
+    await waitFor(() => expect(document.activeElement).toBe(startButton));
+    await startAndDeal(startButton);
+    await waitFor(() => expect(marked()).toBe(1));
+    expect(document.activeElement).toBe(cards()[0].element);
+  });
+
+  it("moves with the arrow keys, stopping at the edges", async () => {
+    await startBoard();
+    press("ArrowLeft");
+    press("ArrowUp");
+    expect(marked()).toBe(1);
+    press("ArrowRight");
+    press("ArrowRight");
+    press("ArrowRight");
+    expect(marked()).toBe(3);
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(marked()).toBe(6);
+    expect(document.activeElement).toBe(cards()[5].element);
+  });
+
+  it("is a single Tab stop", async () => {
+    await startBoard();
+    press("ArrowRight");
+    expect(cards().map((c) => c.element.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1]);
+  });
+
+  it.each([" ", "Enter"])("flips the selected card with %j", async (key) => {
+    await startBoard();
+    press("ArrowRight");
+    press(key);
+    expect(cards()[1].element.getAttribute("aria-label")).not.toContain("face down");
+    expect(audioInstances).toHaveLength(1);
+  });
+
+  it("moves onto matched cards, which can't be flipped again", async () => {
+    await startBoard();
+    const [pair] = pairs();
+    matchAll([pair]);
+    const target = cards().findIndex((c) => c.element === pair[0].element);
+    act(() => pair[0].element.focus());
+    press("Enter");
+    expect(marked()).toBe(target + 1);
+    expect(audioInstances).toHaveLength(2);
+  });
+
+  it("marks nothing after a mouse start until a key is used, which doesn't move yet", async () => {
+    const startButton = await renderDealt();
+    fireEvent.click(startButton, { detail: 1 });
+    await waitFor(() => expect(cards()[0].element.getAttribute("aria-disabled")).toBe("false"), {
+      timeout: dealDurationMs(4) + 500,
+    });
+    expect(marked()).toBeNull();
+    press("ArrowRight");
+    expect(marked()).toBe(1);
+    press("ArrowRight");
+    expect(marked()).toBe(2);
+  });
+
+  it("moves the same mark with the mouse", async () => {
+    await startBoard();
+    fireEvent.pointerMove(cards()[4].element);
+    expect(marked()).toBe(5);
+    press("ArrowLeft");
+    expect(marked()).toBe(4);
+  });
+
+  it("leaves the arrow keys to the card size slider", async () => {
+    await startBoard();
+    act(() => screen.getByRole("slider", { name: "Card size" }).focus());
+    press("ArrowRight");
+    expect(marked()).toBe(1);
+  });
+
+  it("ignores keys with Ctrl, Cmd or Alt", async () => {
+    await startBoard();
+    press("ArrowRight", { ctrlKey: true });
+    press("ArrowRight", { metaKey: true });
+    press("ArrowRight", { altKey: true });
+    expect(marked()).toBe(1);
+  });
+
+  it("lists its keys on ?, and ignores the Board's keys while the list is open", async () => {
+    await startBoard();
+    press("?");
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Choose a card")).toBeTruthy();
+    expect(within(dialog).queryByText("Search")).toBeNull();
+    press("ArrowRight");
+    expect(marked()).toBe(1);
+  });
+
+  it("selects Play Again once the Board is finished", async () => {
+    await startAndDeal(await renderDealt());
+    matchAll();
+    const playAgain = await screen.findByRole("button", { name: "Play Again" });
+    await waitFor(() => expect(document.activeElement).toBe(playAgain), { timeout: 2000 });
+  });
 });

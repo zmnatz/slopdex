@@ -2,9 +2,42 @@ import ReplayRoundedIcon from "@mui/icons-material/ReplayRounded";
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
 import { useEffect, useRef, useState } from "react";
+import { useCryShortcut } from "../hooks/useCryShortcut";
+import { useShortcuts } from "../hooks/useShortcuts";
+import { isControl, isTypingTarget } from "../utils/keyboard";
 import type { PokemonData, SpeciesData } from "../utils/types";
 import { PokeBall } from "./PokeBall";
 import { PokemonCard } from "./PokemonCard";
+
+/**
+ * Keep the keyboard on the card: it takes focus when it appears, and takes it
+ * back after a mouse click, so a clicked button doesn't capture Space and Enter.
+ * Controls reached with Tab keep focus.
+ */
+function useCardFocus(ref: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const takeFocus = () => {
+      const active = document.activeElement;
+      // Typing, dialogs, dropdowns and the narrow-screen drawer keep focus.
+      if (isTypingTarget(active) || active?.closest(".MuiModal-root")) return;
+      ref.current?.focus({ preventScroll: true });
+    };
+    takeFocus();
+
+    let pending: ReturnType<typeof setTimeout>;
+    const onClick = (event: MouseEvent) => {
+      // A click made with the keyboard has no click count.
+      if (event.detail === 0) return;
+      // Deferred until anything the click opens or closes has moved focus.
+      pending = setTimeout(takeFocus);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => {
+      clearTimeout(pending);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [ref]);
+}
 
 /**
  * The Who's That Pokémon? card. Wraps `PokemonCard` in a full-card flip shell
@@ -35,6 +68,32 @@ export function GameIdentityCard({
     }
   }, [pokemonId]);
 
+  const cardRef = useRef<HTMLDivElement>(null);
+  useCardFocus(cardRef);
+  useCryShortcut(pokeData);
+
+  /** Reveal the Pokémon, or move on once it's revealed. */
+  const advance = () => {
+    if (flipping) return;
+    if (masked) setRevealed(true);
+    else onNext();
+  };
+
+  useShortcuts((event) => {
+    if (event.key === " " || event.key === "Enter") {
+      const { target } = event;
+      if (isControl(target)) return;
+      if (target instanceof Element && target.closest(".MuiDrawer-modal")) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      cardRef.current?.focus();
+      cardRef.current?.scrollIntoView?.({ block: "nearest" });
+      advance();
+    } else if (event.key.toLowerCase() === "f" && !event.repeat && !flipping) {
+      setRevealed((r) => !r);
+    }
+  });
+
   const flipAction = (
     <IconButton
       aria-label="Flip"
@@ -51,15 +110,24 @@ export function GameIdentityCard({
 
   return (
     <Box
+      ref={cardRef}
       data-testid="flip-card"
+      data-content-focus
+      data-masked={masked}
+      tabIndex={0}
+      role="group"
+      aria-label="Mystery card: press Space or Enter to continue"
       sx={{
         width: "100%",
         mb: 3,
         perspective: "1000px",
         WebkitPerspective: "1000px",
         cursor: flipping ? "default" : "pointer",
+        borderRadius: "30px",
+        outline: "none",
+        "&:focus-visible": { outline: "4px solid", outlineColor: "secondary.main" },
       }}
-      onClick={masked ? () => setRevealed(true) : onNext}
+      onClick={advance}
     >
       <Box
         sx={{
