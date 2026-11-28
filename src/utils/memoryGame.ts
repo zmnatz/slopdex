@@ -3,7 +3,9 @@ import type { PokemonData } from "./types";
 export const MIN_CARD_SIZE = 64;
 export const CARD_GAP = 8;
 export const MISMATCH_DELAY_MS = 1000;
-/** How long a 2-player Showdown runs, from the final match until the winner is declared. */
+/** How long a resized Board sits in its deck, after Start, before its Deal begins. */
+export const DECK_PAUSE_MS = 300;
+/** How long a multiplayer Showdown runs, from the final match until the winner is declared. */
 export const SHOWDOWN_MS = 3000;
 /** Gap between one card leaving the deck and the next, when dealing a small Board. */
 const DEAL_STAGGER_MS = 40;
@@ -61,7 +63,8 @@ export interface Board extends Grid {
   orientation: DealOrientation;
 }
 
-export type PlayerCount = 1 | 2;
+export const PLAYER_COUNTS = [1, 2, 3, 4] as const;
+export type PlayerCount = (typeof PLAYER_COUNTS)[number];
 
 /** `dealing`: Start was pressed and the cards are flying from the deck to the Board. */
 export type Phase = "ready" | "dealing" | "playing" | "finished";
@@ -72,9 +75,11 @@ export interface GameState {
   /** Indexes into `board.cards` of the unresolved face-up cards (at most two). */
   flipped: number[];
   matchedIds: number[];
-  /** One player (timed solo play) or two (taking turns, scoring Pairs). */
+  /** Whether any card has been flipped, which locks the card size and player count. */
+  firstMoveMade: boolean;
+  /** One player (timed solo play) or several (taking turns, scoring Pairs). */
   players: PlayerCount;
-  /** Index (0 or 1) of the player whose turn it is. Always 0 in solo play. */
+  /** Index of the player whose turn it is. Always 0 in solo play. */
   currentPlayer: number;
   /** Pairs matched by each player; index = player. */
   scores: number[];
@@ -164,15 +169,20 @@ export function dealBoard(
   return { ...grid, cards: shuffle(cards), orientation };
 }
 
+function newScores(players: PlayerCount): number[] {
+  return Array.from({ length: players }, () => 0);
+}
+
 export function newGame(board: Board, players: PlayerCount = 1): GameState {
   return {
     board,
     phase: "ready",
     flipped: [],
     matchedIds: [],
+    firstMoveMade: false,
     players,
     currentPlayer: 0,
-    scores: Array.from({ length: players }, () => 0),
+    scores: newScores(players),
     matchedBy: {},
     startedAt: null,
     finishedAt: null,
@@ -218,7 +228,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case "flip": {
       if (!canFlip(state, action.index)) return state;
       const flipped = [...state.flipped, action.index];
-      if (flipped.length < 2) return { ...state, flipped };
+      if (flipped.length < 2) return { ...state, flipped, firstMoveMade: true };
 
       const [first, second] = flipped.map((i) => state.board.cards[i].pokemon.id);
       if (first !== second) return { ...state, flipped };
@@ -249,8 +259,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       };
 
     case "setPlayers":
-      if (state.phase !== "ready") return state;
-      return newGame(state.board, action.players);
+      if (state.firstMoveMade) return state;
+      // Nothing is scored before the first move, so only the scoreboard changes.
+      return { ...state, players: action.players, scores: newScores(action.players) };
   }
 }
 

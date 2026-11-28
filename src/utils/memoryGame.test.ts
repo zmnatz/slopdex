@@ -148,7 +148,6 @@ describe("gameReducer", () => {
     expect(dealing.phase).toBe("dealing");
     expect(dealing.startedAt).toBeNull();
     expect(canFlip(dealing, 0)).toBe(false);
-    expect(gameReducer(dealing, { type: "setPlayers", players: 2 })).toBe(dealing);
 
     const playing = gameReducer(dealing, { type: "dealt", now: 1000 });
     expect(playing.phase).toBe("playing");
@@ -193,7 +192,7 @@ describe("gameReducer", () => {
   });
 });
 
-describe("two-player game", () => {
+describe("multiplayer game", () => {
   const settle = (state: GameState) => gameReducer(state, { type: "settleMismatch" });
 
   it("gathers each player's matched Pokémon into their team, in the order matched", () => {
@@ -217,6 +216,16 @@ describe("two-player game", () => {
     expect(state.currentPlayer).toBe(0);
   });
 
+  it("passes the turn round all four players in order", () => {
+    let state = gameWith([1, 2, 3], 4);
+    expect(state.scores).toEqual([0, 0, 0, 0]);
+    const turns = Array.from({ length: 4 }, () => {
+      state = settle(flip(flip(state, 0), 2));
+      return state.currentPlayer;
+    });
+    expect(turns).toEqual([1, 2, 3, 0]);
+  });
+
   it("scores a match for the current player, records who matched, and keeps their turn", () => {
     let state = settle(flip(flip(gameWith([1, 2, 3], 2), 0), 2)); // P2's turn
     state = flip(flip(state, 0), 1);
@@ -235,13 +244,28 @@ describe("two-player game", () => {
     expect(winners({ ...state, scores: [2, 2] })).toEqual([0, 1]);
   });
 
-  it("only changes the player count before the game starts", () => {
+  it("changes the player count until the first move, keeping the deal and the clock", () => {
     const board = dealBoard([pokemon(1), pokemon(2)], { cols: 2, rows: 2 }, upright);
-    const ready = gameReducer(newGame(board), { type: "setPlayers", players: 2 });
-    expect(ready.players).toBe(2);
+    const two = (state: GameState) => gameReducer(state, { type: "setPlayers", players: 2 });
+
+    const ready = two(newGame(board));
+    expect(ready.phase).toBe("ready");
     expect(ready.scores).toEqual([0, 0]);
-    const playing = gameReducer(gameReducer(ready, { type: "start" }), { type: "dealt", now: 1 });
-    expect(gameReducer(playing, { type: "setPlayers", players: 1 })).toBe(playing);
+
+    expect(two(gameReducer(newGame(board), { type: "start" })).phase).toBe("dealing");
+
+    const playing = two(gameWith([1, 2]));
+    expect(playing.players).toBe(2);
+    expect(playing.phase).toBe("playing");
+    expect(playing.startedAt).toBe(1000);
+  });
+
+  it("locks the player count from the first move, even after that move is settled", () => {
+    const flipped = flip(gameWith([1, 2, 3], 2), 0);
+    expect(gameReducer(flipped, { type: "setPlayers", players: 1 })).toBe(flipped);
+
+    const settled = settle(flip(flipped, 2));
+    expect(gameReducer(settled, { type: "setPlayers", players: 1 })).toBe(settled);
   });
 
   it("does not switch turns in solo play", () => {

@@ -33,7 +33,7 @@ export const MemoryCard = memo(function MemoryCard({
   side: number;
   faceUp: boolean;
   matched: boolean;
-  /** Outline color of a matched card; identifies who matched it in 2-player play. */
+  /** Outline color of a matched card; identifies who matched it in multiplayer. */
   matchColor: string;
   disabled: boolean;
   index: number;

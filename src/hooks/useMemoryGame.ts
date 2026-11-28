@@ -14,6 +14,7 @@ import {
   type MemoryPokemon,
   newGame,
   type PlayerCount,
+  DECK_PAUSE_MS,
   shuffle,
 } from "../utils/memoryGame";
 import { getArtworkUrl } from "../utils/pokemon";
@@ -101,6 +102,8 @@ export function useMemoryGame(area: Area | null, cardSize: number) {
   const [players, setPlayersState] = useState<PlayerCount>(1);
   const playersRef = useRef(players);
   const [status, setStatus] = useState<"loading" | "idle" | "error">("loading");
+  /** Start has been pressed, so a resized Board deals itself out. */
+  const [started, setStarted] = useState(false);
   // Only the newest deal may land; a slider release can supersede one in flight.
   const latestDeal = useRef(0);
   const currentCry = useRef<HTMLAudioElement | null>(null);
@@ -138,6 +141,17 @@ export function useMemoryGame(area: Area | null, cardSize: number) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [area]);
 
+  // The new Board has to be shown in its deck before its cards can fly out of it.
+  const boardAwaitingDeal = started && game?.phase === "ready" ? game.board : null;
+  useEffect(() => {
+    if (!boardAwaitingDeal) return;
+    const timer = setTimeout(
+      () => setGame((g) => g && gameReducer(g, { type: "start" })),
+      prefersReducedMotion() ? 0 : DECK_PAUSE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [boardAwaitingDeal]);
+
   const mismatchPending = game?.flipped.length === 2;
   useEffect(() => {
     if (!mismatchPending) return;
@@ -164,13 +178,18 @@ export function useMemoryGame(area: Area | null, cardSize: number) {
     game,
     status,
     players,
+    /** Whether the Board is waiting for the player to press Start. */
+    awaitingStart: game?.phase === "ready" && !started,
     setPlayers: (count: PlayerCount) => {
       playersRef.current = count;
       setPlayersState(count);
       setGame((g) => g && gameReducer(g, { type: "setPlayers", players: count }));
     },
     /** Deal the cards out; play and the timer begin once the last one lands. */
-    start: () => setGame((g) => g && gameReducer(g, { type: "start" })),
+    start: () => {
+      setStarted(true);
+      setGame((g) => g && gameReducer(g, { type: "start" }));
+    },
     flip: (index: number) => {
       if (!game || !canFlip(game, index)) return;
       currentCry.current?.pause();
@@ -179,7 +198,12 @@ export function useMemoryGame(area: Area | null, cardSize: number) {
     },
     /** Deal a new Board at `size`, keeping as many of the current Pokémon as fit. */
     resize: (size: number) => void deal(size, pokemonOn(game)),
-    /** Deal a Board of newly drawn Pokémon. */
-    dealNew: () => void deal(cardSize, []),
+    /** Deal a Board of newly drawn Pokémon, which waits for Start. */
+    playAgain: () => {
+      setStarted(false);
+      void deal(cardSize, []);
+    },
+    /** Deal again after a failed load, still started if the player had pressed Start. */
+    retry: () => void deal(cardSize, []),
   };
 }

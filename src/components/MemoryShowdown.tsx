@@ -8,27 +8,51 @@ import { SHOWDOWN_MS, type MemoryPokemon } from "../utils/memoryGame";
 const LEAD_IN_MS = 400;
 const FIGHT_MS = 1800;
 const RESULT_MS = 600;
-/** More than this many per side would crowd the stage; the rest are counted. */
+/** More than this many per team would crowd the stage; the rest are counted. */
 const SHOWN_PER_TEAM = 6;
 
-/**
- * Charge from off-stage, then lunge at the other side three times. `dir` is 1
- * for the left side. Distances are in % of the side's half of the stage, so
- * 50% would carry its centre to the stage's centre: the sides meet a bit short.
- */
-const charge = (dir: 1 | -1) => keyframes`
-  0% { transform: translateX(${dir * -100}%); opacity: 0; }
-  22% { transform: translateX(0); opacity: 1; }
-  34% { transform: translateX(${dir * 30}%); }
-  42% { transform: translateX(${dir * -4}%); }
-  56% { transform: translateX(${dir * 30}%); }
-  64% { transform: translateX(${dir * -4}%); }
-  80% { transform: translateX(${dir * 36}%); }
-  100% { transform: translateX(0); }
-`;
-const CHARGE = { 1: charge(1), [-1]: charge(-1) };
+/** The way from a team's cell of the stage towards its centre, per axis. */
+type Heading = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
 
-/** A burst at the centre each time the sides collide. */
+/** Where each team stands, by team count: sides for two, corners for more. */
+const HEADINGS: Record<number, Heading[]> = {
+  2: [
+    { x: 1, y: 0 },
+    { x: -1, y: 0 },
+  ],
+  3: [
+    { x: 1, y: 1 },
+    { x: -1, y: 1 },
+    { x: 0, y: -1 }, // Spans the bottom.
+  ],
+  4: [
+    { x: 1, y: 1 },
+    { x: -1, y: 1 },
+    { x: 1, y: -1 },
+    { x: -1, y: -1 },
+  ],
+};
+
+/**
+ * Charge from off-stage, then lunge at the centre three times. Distances are in
+ * % of the team's cell of the stage, so 50% would carry its centre to the
+ * stage's centre: the teams meet a bit short.
+ */
+const charge = ({ x, y }: Heading) => {
+  const at = (percent: number) => `transform: translate(${x * percent}%, ${y * percent}%);`;
+  return keyframes`
+    0% { ${at(-100)} opacity: 0; }
+    22% { ${at(0)} opacity: 1; }
+    34% { ${at(30)} }
+    42% { ${at(-4)} }
+    56% { ${at(30)} }
+    64% { ${at(-4)} }
+    80% { ${at(36)} }
+    100% { ${at(0)} }
+  `;
+};
+
+/** A burst at the centre each time the teams collide. */
 const impact = keyframes`
   0%, 30% { opacity: 0; transform: scale(0.3); }
   34% { opacity: 1; transform: scale(1); }
@@ -68,24 +92,32 @@ function Team({
   label,
   color,
   team,
-  dir,
+  heading,
+  crowded,
   outcome,
 }: {
   label: string;
   color: string;
   team: MemoryPokemon[];
-  dir: 1 | -1;
+  heading: Heading;
+  /** More than two teams share the stage, so each draws its Pokémon smaller. */
+  crowded: boolean;
   outcome: "win" | "lose" | "tie";
 }) {
-  const result = outcome === "win" ? win : outcome === "lose" ? LOSE[dir] : tie;
+  const result = outcome === "win" ? win : outcome === "lose" ? LOSE[heading.x || 1] : tie;
+  const artSize = crowded ? "clamp(40px, min(13vw, 11vh), 120px)" : "clamp(56px, 14vmin, 160px)";
   const extra = team.length - SHOWN_PER_TEAM;
   return (
     <Box
       sx={{
-        flex: 1,
+        // A third team has the bottom row to itself.
+        gridColumn: heading.x === 0 ? "1 / -1" : undefined,
         display: "flex",
+        alignItems: "center",
         justifyContent: "center",
-        animation: `${CHARGE[dir]} ${FIGHT_MS}ms ease-in-out ${LEAD_IN_MS}ms both`,
+        minWidth: 0,
+        minHeight: 0,
+        animation: `${charge(heading)} ${FIGHT_MS}ms ease-in-out ${LEAD_IN_MS}ms both`,
       }}
     >
       <Box
@@ -118,12 +150,12 @@ function Team({
               alt={pokemon.name}
               draggable={false}
               sx={{
-                width: "clamp(56px, 14vmin, 160px)",
-                height: "clamp(56px, 14vmin, 160px)",
+                width: artSize,
+                height: artSize,
                 objectFit: "contain",
                 filter: `drop-shadow(0 0 10px ${color})`,
                 // Official artwork mostly faces left, so the left side turns to face its opponent.
-                transform: dir === 1 ? "scaleX(-1)" : undefined,
+                transform: heading.x === 1 ? "scaleX(-1)" : undefined,
               }}
             />
           ))}
@@ -137,7 +169,7 @@ function Team({
 }
 
 /**
- * The end of a 2-player game: each player's team charges the other and they
+ * The end of multiplayer Memory Match: the players' teams charge each other and
  * clash, then the winners leap and the losers fall. `children` (the result)
  * appears once it's over, SHOWDOWN_MS after the final match.
  */
@@ -151,7 +183,7 @@ export function MemoryShowdown({
   teams: MemoryPokemon[][];
   labels: string[];
   colors: string[];
-  /** The player(s) with the highest score: both on a tie. */
+  /** The player(s) with the highest score: several on a tie. */
   winners: number[];
   children: React.ReactNode;
 }) {
@@ -165,7 +197,7 @@ export function MemoryShowdown({
   }, [over]);
 
   const outcome = (player: number) =>
-    winners.length > 1 ? "tie" : winners[0] === player ? "win" : "lose";
+    !winners.includes(player) ? "lose" : winners.length > 1 ? "tie" : "win";
 
   return (
     <>
@@ -174,20 +206,22 @@ export function MemoryShowdown({
           sx={{
             position: "absolute",
             inset: 0,
-            display: "flex",
-            alignItems: "center",
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gridTemplateRows: teams.length > 2 ? "1fr 1fr" : "1fr",
             overflow: "hidden",
             bgcolor: "rgba(10, 10, 24, 0.78)",
             animation: `${fadeIn} ${LEAD_IN_MS}ms ease-out both`,
           }}
         >
-          {[0, 1].map((player) => (
+          {teams.map((team, player) => (
             <Team
               key={player}
               label={labels[player]}
               color={colors[player]}
-              team={teams[player]}
-              dir={player === 0 ? 1 : -1}
+              team={team}
+              heading={HEADINGS[teams.length][player]}
+              crowded={teams.length > 2}
               outcome={outcome(player)}
             />
           ))}

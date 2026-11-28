@@ -63,3 +63,25 @@ export const PlayerTwoWins: Story = {
 export const Tie: Story = {
   args: { teams: [red, blue.slice(0, 2)], winners: [0, 1] },
 };
+
+const green = [blob(43, "oddish", "#43a047")];
+const purple = [blob(23, "ekans", "#8e24aa"), blob(92, "gastly", "#7e57c2")];
+const fourColors = ["#1e88e5", "#fb8c00", "#43a047", "#8e24aa"];
+const fourLabels = ["Player 1", "Player 2", "Player 3", "Player 4"];
+
+export const ThreePlayers: Story = {
+  args: { teams: [red, blue, green], labels: fourLabels, colors: fourColors, winners: [1] },
+};
+
+export const FourPlayersPartialTie: Story = {
+  args: {
+    teams: [red, blue.slice(0, 2), green, purple.slice(0, 1)],
+    labels: fourLabels,
+    colors: fourColors,
+    winners: [0, 1],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    expect(canvas.getAllByRole("group", { name: /team$/ })).toHaveLength(4);
+  },
+};

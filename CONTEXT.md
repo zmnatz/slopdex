@@ -40,7 +40,11 @@ A round-based activity in the app. Each **Round** shows a random Pokémon's full
 
 ### Memory Match
 
-A timed matching activity in the app, separate from **Who's That Pokémon?**. The player flips cards two at a time to find every **Pair** on a **Board**. There is no time limit and no way to lose: play continues until every Pair is matched. The elapsed time, from the end of the **Deal** to the final match, is the only score, and it is not kept after the Board ends. Cards show only a Pokémon's artwork, never its name or types.
+A timed matching activity in the app, separate from **Who's That Pokémon?**, for one to four players. Players flip cards two at a time to find every **Pair** on a **Board**. There is no time limit: play continues until every Pair is matched. A single player's only score is the elapsed time, from the end of the **Deal** to the final match. Several players take turns, scoring the Pairs they match: a mismatch passes the turn, and the most Pairs wins. No score is kept after the Board ends. The card size and player count can be changed until the **First move**. Cards show only a Pokémon's artwork, never its name or types.
+
+### First move
+
+In **Memory Match**, the first card flipped on a **Board**. It locks the card size and player count until the next Board. Pressing Start is not a move.
 
 ### Board
 
@@ -48,11 +52,11 @@ In **Memory Match**, one deal of shuffled face-down cards. Each Pokémon on a Bo
 
 ### Deal
 
-In **Memory Match**, the animation that follows pressing Start. Before Start, a **Board** shows only an outline of each card's spot, previewing the card size, while its cards wait face down in a deck on the top-left spot. On Start they fly one at a time from the deck, in reading order, to their spots. No card can be flipped and the timer stays at 0:00 until the last card lands. Under reduced motion the cards start in their spots and play begins at once. Not to be confused with dealing a Board, which means drawing and shuffling its cards.
+In **Memory Match**, the animation that follows pressing Start. Before Start, a **Board** shows only an outline of each card's spot, previewing the card size, while its cards wait face down in a deck on the top-left spot. On Start they fly one at a time from the deck, in reading order, to their spots. No card can be flipped and the timer stays at 0:00 until the last card lands. A Board dealt because the card size changed after Start sits in its deck for a moment, then deals itself without another Start. Under reduced motion the cards start in their spots and play begins at once. Not to be confused with dealing a Board, which means drawing and shuffling its cards.
 
 ### Showdown
 
-In 2-player **Memory Match**, the short animation after the final match. Each player's team (the Pokémon of the **Pairs** they matched) charges the other's and they clash three times. Then the winner's team leaps, the loser's falls and greys out, and on a tie both bounce. The result (the winner or tie, and the final score) is declared a few seconds after the final match. Skipped under reduced motion.
+In multiplayer **Memory Match**, the short animation after the final match. Each player's team (the Pokémon of the **Pairs** they matched) charges the centre and they clash three times. Then the winner's team leaps and the others fall and grey out; teams sharing the lead bounce instead. The result (the winner or tie, and the final score) is declared a few seconds after the final match. Skipped under reduced motion.
 
 ### Pair
 

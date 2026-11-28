@@ -62,16 +62,54 @@ function pairedCards() {
   return { first, partner, other };
 }
 
+/** The player whose turn the scoreboard highlights. */
+function activePlayer() {
+  return within(screen.getByTestId("scoreboard"))
+    .getAllByText(/^Player \d$/)
+    .find((el) => el.parentElement?.getAttribute("aria-current") === "true")?.textContent;
+}
+
+/** Flip two cards that aren't a Pair, and wait for the turn to pass to `next`. */
+async function missUntil(next: string, ...picked: ReturnType<typeof cards>) {
+  const [first, other] = picked.length ? picked : [pairedCards().first, pairedCards().other];
+  fireEvent.click(first.element);
+  fireEvent.click(other.element);
+  await waitFor(() => expect(activePlayer()).toBe(next), { timeout: MISMATCH_DELAY_MS + 500 });
+}
+
+/** The dealt cards grouped into their Pairs. */
+function pairs() {
+  const all = cards();
+  return [...new Set(all.map((c) => c.art))].map((art) => all.filter((c) => c.art === art));
+}
+
+/** Match each of the `toMatch` Pairs (by default all), in the current player's turn. */
+function matchAll(toMatch = pairs()) {
+  toMatch.flat().forEach((card) => fireEvent.click(card.element));
+}
+
 async function renderDealt() {
   await renderWithRouter(<MemoryRoute />, "/memory");
   return screen.findByRole("button", { name: "Start" }, { timeout: 5000 });
 }
 
+async function waitForDeal() {
+  await waitFor(() => expect((cards()[0].element as HTMLButtonElement).disabled).toBe(false), {
+    timeout: dealDurationMs(cards().length) + 1000,
+  });
+}
+
 /** Press Start and wait for the deal to finish, so the cards can be flipped. */
 async function startAndDeal(startButton: HTMLElement) {
   fireEvent.click(startButton);
-  await waitFor(() => expect((cards()[0].element as HTMLButtonElement).disabled).toBe(false), {
-    timeout: dealDurationMs(cards().length) + 500,
+  await waitForDeal();
+}
+
+/** Drag the card size slider to `step` (0 = smallest cards) and release it. */
+async function resizeTo(step: number) {
+  const slider = screen.getByRole("slider", { name: "Card size" });
+  await act(async () => {
+    fireEvent.change(slider, { target: { value: step } });
   });
 }
 
@@ -136,12 +174,18 @@ describe("MemoryRoute", () => {
     expect(screen.getAllByLabelText(/face down/)).toHaveLength(3);
   });
 
-  it("locks the slider on Start", async () => {
+  it("locks the slider and player count on the first move, not on Start", async () => {
     const startButton = await renderDealt();
     const slider = screen.getByRole("slider", { name: "Card size" }) as HTMLInputElement;
+    const twoPlayers = screen.getByRole("button", { name: "2 players" }) as HTMLButtonElement;
+
+    await startAndDeal(startButton);
     expect(slider.disabled).toBe(false);
-    fireEvent.click(startButton);
+    expect(twoPlayers.disabled).toBe(false);
+
+    fireEvent.click(cards()[0].element);
     expect(slider.disabled).toBe(true);
+    expect(twoPlayers.disabled).toBe(true);
   });
 
   it("keeps a matched Pair face up", async () => {
@@ -242,6 +286,75 @@ describe("MemoryRoute", () => {
     expect(new Set(counts).size).toBe(counts.length);
   });
 
+  it.each([
+    { change: "smaller cards", step: 0 },
+    { change: "bigger cards", step: 99 },
+  ])(
+    "deals again for $change picked after Start, without another Start",
+    async ({ step }) => {
+      setBoardArea(760, 400);
+      await startAndDeal(await renderDealt());
+      const before = cards().length;
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      expect(screen.getByRole("timer").textContent).toBe("0:01");
+
+      await resizeTo(step);
+      await waitFor(() => expect(cards().length).not.toBe(before));
+      expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+      expect(screen.getByRole("timer").textContent).toBe("0:00");
+
+      await waitForDeal();
+      expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+      fireEvent.click(cards()[0].element);
+      expect(screen.getAllByLabelText(/face down/)).toHaveLength(cards().length - 1);
+    },
+    15000,
+  );
+
+  it("deals again for a size picked while the cards are still being dealt", async () => {
+    setBoardArea(760, 400);
+    fireEvent.click(await renderDealt());
+    await resizeTo(0);
+    await waitFor(() => expect(cards().length).toBeGreaterThan(10));
+    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    await waitForDeal();
+  }, 15000);
+
+  it("changes the player count after Start, before the first move", async () => {
+    await startAndDeal(await renderDealt());
+    fireEvent.click(screen.getByRole("button", { name: "2 players" }));
+    expect(screen.getByLabelText("Player 2 score").textContent).toBe("0");
+    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    expect((cards()[0].element as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("keeps Start pressed through Try again when a resized Board fails to load", async () => {
+    setBoardArea(760, 400);
+    await startAndDeal(await renderDealt());
+    getPokemon.mockRejectedValue(new Error("offline"));
+    await resizeTo(0);
+    const retry = await screen.findByRole("button", { name: "Try again" }, { timeout: 8000 });
+
+    getPokemon.mockImplementation(async (id: string) => pokemonData(id));
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryAllByTestId("memory-card").length).toBeGreaterThan(0), {
+      timeout: 8000,
+    });
+    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    await waitForDeal();
+  }, 30000);
+
+  it("keeps the scoreboard up while a resized Board loads", async () => {
+    setBoardArea(760, 400);
+    await renderDealt();
+    fireEvent.click(screen.getByRole("button", { name: "4 players" }));
+    getPokemon.mockImplementation(() => new Promise(() => {}));
+    await resizeTo(0);
+
+    await screen.findByText("Dealing cards...");
+    expect(screen.getAllByLabelText(/^Player \d score$/)).toHaveLength(4);
+  });
+
   it("rearranges the same cards when the device turns, without a new Board", async () => {
     setBoardArea(760, 400);
     let angle = 0;
@@ -284,24 +397,14 @@ describe("MemoryRoute", () => {
     expect(screen.getByLabelText("Player 1 score").textContent).toBe("0");
     await startAndDeal(startButton);
 
-    const active = () =>
-      within(screen.getByTestId("scoreboard"))
-        .getAllByText(/^Player \d$/)
-        .find((el) => el.parentElement?.getAttribute("aria-current") === "true")?.textContent;
-    expect(active()).toBe("Player 1");
+    expect(activePlayer()).toBe("Player 1");
 
-    const { first, other } = pairedCards();
-    fireEvent.click(first.element);
-    fireEvent.click(other.element);
-    await waitFor(() => expect(active()).toBe("Player 2"), { timeout: MISMATCH_DELAY_MS + 500 });
+    await missUntil("Player 2");
     expect(screen.getByRole("button", { name: "2 players" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
 
-    const all = cards();
-    for (const art of new Set(all.map((c) => c.art))) {
-      for (const card of all.filter((c) => c.art === art)) fireEvent.click(card.element);
-    }
+    matchAll();
 
     // The teams fight first: Player 2's two Pokémon against Player 1's none.
     const winningTeam = screen.getByRole("group", { name: "Player 2's team" });
@@ -320,4 +423,40 @@ describe("MemoryRoute", () => {
     expect(status.textContent).toMatch(/Player 2 wins!/);
     expect(status.textContent).toMatch(/Final score: 0 – 2/);
   }, 10000);
+
+  it.each([3, 4])(
+    "plays %i players: turns go round, and every team joins the Showdown",
+    async (count) => {
+      const startButton = await renderDealt();
+      fireEvent.click(screen.getByRole("button", { name: `${count} players` }));
+      expect(screen.getAllByLabelText(/^Player \d score$/)).toHaveLength(count);
+      await startAndDeal(startButton);
+
+      for (let player = 2; player <= count; player++) await missUntil(`Player ${player}`);
+      matchAll();
+
+      expect(screen.getAllByRole("group", { name: /^Player \d's team$/ })).toHaveLength(count);
+      const status = await screen.findByRole("status", undefined, { timeout: SHOWDOWN_MS + 1000 });
+      expect(status.textContent).toContain(`Player ${count} wins!`);
+      const finalScore = [...Array<number>(count - 1).fill(0), 2].join(" – ");
+      expect(status.textContent).toContain(`Final score: ${finalScore}`);
+    },
+    15000,
+  );
+
+  it("names the players who share the lead when only some of them tie", async () => {
+    setBoardArea(600, 400); // 4×2 at the default card size: four Pairs.
+    const startButton = await renderDealt();
+    fireEvent.click(screen.getByRole("button", { name: "3 players" }));
+    await startAndDeal(startButton);
+
+    const dealt = pairs();
+    matchAll(dealt.slice(0, 2)); // Player 1 matches two Pairs,
+    await missUntil("Player 2", dealt[2][0], dealt[3][0]);
+    matchAll(dealt.slice(2)); // then Player 2 the other two.
+
+    const status = await screen.findByRole("status", undefined, { timeout: SHOWDOWN_MS + 1000 });
+    expect(status.textContent).toContain("Player 1 & Player 2 tie!");
+    expect(status.textContent).toContain("Final score: 2 – 2 – 0");
+  }, 15000);
 });

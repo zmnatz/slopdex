@@ -30,6 +30,7 @@ import {
   type Phase,
   type PlayerCount,
   MIN_CARD_SIZE,
+  PLAYER_COUNTS,
   quarterTurns,
   sameGrid,
   teams,
@@ -37,17 +38,25 @@ import {
 } from "../utils/memoryGame";
 
 const SOLO_MATCH_COLOR = "#43a047";
-const PLAYER_COLORS = ["#1e88e5", "#fb8c00"];
+const PLAYER_COLORS = ["#1e88e5", "#fb8c00", "#43a047", "#8e24aa"];
 const playerName = (player: number) => `Player ${player + 1}`;
 
-function Scoreboard({ game }: { game: GameState }) {
+function Scoreboard({ players, game }: { players: number; game: GameState | null }) {
   return (
     <Box
       data-testid="scoreboard"
-      sx={{ display: "flex", justifyContent: "center", gap: 2, py: 0.75, px: 1, flexShrink: 0 }}
+      sx={{
+        display: "flex",
+        flexWrap: "wrap",
+        justifyContent: "center",
+        gap: { xs: 0.5, sm: 2 },
+        py: 0.75,
+        px: 1,
+        flexShrink: 0,
+      }}
     >
-      {game.scores.map((score, player) => {
-        const active = game.phase === "playing" && game.currentPlayer === player;
+      {Array.from({ length: players }, (_, player) => {
+        const active = game?.phase === "playing" && game.currentPlayer === player;
         return (
           <Box
             key={player}
@@ -55,9 +64,10 @@ function Scoreboard({ game }: { game: GameState }) {
             sx={{
               display: "flex",
               alignItems: "center",
-              gap: 1,
-              px: 2,
+              gap: { xs: 0.5, sm: 1 },
+              px: { xs: 0.5, sm: 2 },
               py: 0.5,
+              fontSize: { xs: 13, sm: 16 },
               borderRadius: 2,
               fontWeight: 900,
               color: active ? "#fff" : PLAYER_COLORS[player],
@@ -67,7 +77,7 @@ function Scoreboard({ game }: { game: GameState }) {
             }}
           >
             <span>{playerName(player)}</span>
-            <span aria-label={`${playerName(player)} score`}>{score}</span>
+            <span aria-label={`${playerName(player)} score`}>{game?.scores[player] ?? 0}</span>
           </Box>
         );
       })}
@@ -188,9 +198,9 @@ function ResultCard({
         <Typography variant="h5" component="p" sx={{ fontWeight: 900 }}>
           {finalMessage(game)}
         </Typography>
-        {game.players === 2 && (
+        {game.players > 1 && (
           <Typography sx={{ fontWeight: 700, fontSize: 20 }}>
-            Final score: {game.scores[0]} – {game.scores[1]}
+            Final score: {game.scores.join(" – ")}
           </Typography>
         )}
         <Button
@@ -211,7 +221,9 @@ function finalMessage(game: GameState): string {
   const time = formatElapsed((game.finishedAt ?? 0) - (game.startedAt ?? 0));
   if (game.players === 1) return `All matched! ${time}`;
   const leaders = winners(game);
-  return leaders.length === 1 ? `${playerName(leaders[0])} wins!` : "It's a tie!";
+  if (leaders.length === 1) return `${playerName(leaders[0])} wins!`;
+  if (leaders.length === game.players) return "It's a tie!";
+  return `${leaders.map(playerName).join(" & ")} tie!`;
 }
 
 const CARD_SIZE_STORAGE_KEY = "slopdex.memory.cardSize";
@@ -332,10 +344,18 @@ export function MemoryRoute() {
     return `${cols * rows} cards`;
   };
 
-  const { game, status, players, setPlayers, start, flip, resize, dealNew } = useMemoryGame(
-    area,
-    stepSize,
-  );
+  const {
+    game,
+    status,
+    players,
+    awaitingStart,
+    setPlayers,
+    start,
+    flip,
+    resize,
+    playAgain,
+    retry,
+  } = useMemoryGame(area, stepSize);
   const screenAngle = useSyncExternalStore(subscribeToScreenAngle, readScreenAngle);
 
   const commitCardSize = (size: number) => {
@@ -360,7 +380,7 @@ export function MemoryRoute() {
         )
       : null;
   const side = arrangement && area ? cardSideFor(area, arrangement) : 0;
-  const locked = game !== null && game.phase !== "ready";
+  const locked = game?.firstMoveMade ?? false;
   // While the slider is dragged, or a Board is loading, outline the grid it will deal.
   const previewGrid =
     area && status !== "error" && (cardSize !== committedSize || !board)
@@ -382,7 +402,7 @@ export function MemoryRoute() {
         sx={{
           display: "flex",
           alignItems: "center",
-          gap: 2,
+          gap: { xs: 1, sm: 2 },
           flexShrink: 0,
           bgcolor: "primary.main",
           color: "primary.contrastText",
@@ -406,7 +426,7 @@ export function MemoryRoute() {
             "& .MuiToggleButton-root": {
               color: "inherit",
               borderColor: "currentColor",
-              px: 1.25,
+              px: { xs: 0.75, sm: 1.25 },
               py: 0.25,
               fontWeight: 700,
               "&.Mui-selected": { color: "inherit", bgcolor: "rgba(255,255,255,0.3)" },
@@ -414,12 +434,15 @@ export function MemoryRoute() {
             },
           }}
         >
-          <ToggleButton value={1} aria-label="1 player">
-            1P
-          </ToggleButton>
-          <ToggleButton value={2} aria-label="2 players">
-            2P
-          </ToggleButton>
+          {PLAYER_COUNTS.map((count) => (
+            <ToggleButton
+              key={count}
+              value={count}
+              aria-label={`${count} player${count > 1 ? "s" : ""}`}
+            >
+              {count}P
+            </ToggleButton>
+          ))}
         </ToggleButtonGroup>
         <Box sx={{ flex: 1, display: "flex", justifyContent: "center", minWidth: 0 }}>
           <Slider
@@ -445,7 +468,7 @@ export function MemoryRoute() {
         <Timer game={game} />
       </Box>
 
-      {game && game.players === 2 && <Scoreboard game={game} />}
+      {players > 1 && <Scoreboard players={players} game={game} />}
 
       <Box sx={{ flex: 1, minHeight: 0, position: "relative", p: 1 }}>
         <Box
@@ -461,14 +484,17 @@ export function MemoryRoute() {
           {previewGrid && area && (
             <GridPreview grid={previewGrid} side={cardSideFor(area, previewGrid)} />
           )}
-          {!previewGrid && board && arrangement && (
+          {board && arrangement && (
             <Box
               data-testid="memory-board"
               aria-busy={game.phase === "dealing"}
               sx={{
+                // Hidden, not removed, under a preview: a Deal in progress carries on.
+                display: "grid",
+                visibility: previewGrid ? "hidden" : "visible",
+                position: previewGrid ? "absolute" : "static",
                 // Keeps the deck's z-indexes inside the Board, under the Start button.
                 isolation: "isolate",
-                display: "grid",
                 gridTemplateColumns: `repeat(${arrangement.cols}, ${side}px)`,
                 gap: `${CARD_GAP}px`,
               }}
@@ -493,7 +519,7 @@ export function MemoryRoute() {
                       side={side}
                       matched={matched}
                       matchColor={
-                        game.players === 2
+                        game.players > 1
                           ? PLAYER_COLORS[game.matchedBy[card.pokemon.id] ?? 0]
                           : SOLO_MATCH_COLOR
                       }
@@ -523,14 +549,14 @@ export function MemoryRoute() {
               <Typography sx={{ fontSize: 22, color: "#888", fontWeight: 300 }}>
                 Couldn&apos;t load the cards
               </Typography>
-              <Button variant="outlined" color="secondary" onClick={dealNew}>
+              <Button variant="outlined" color="secondary" onClick={retry}>
                 Try again
               </Button>
             </Box>
           </CenteredOverlay>
         )}
 
-        {game?.phase === "ready" && (
+        {awaitingStart && (
           <CenteredOverlay>
             <Button
               variant="contained"
@@ -547,20 +573,20 @@ export function MemoryRoute() {
         {game?.phase === "finished" && game.players === 1 && (
           <CenteredOverlay>
             {/* Delayed so the final card finishes flipping first. */}
-            <ResultCard game={game} onPlayAgain={dealNew} delayMs={450} />
+            <ResultCard game={game} onPlayAgain={playAgain} delayMs={450} />
           </CenteredOverlay>
         )}
 
-        {game?.phase === "finished" && game.players === 2 && (
+        {game?.phase === "finished" && game.players > 1 && (
           <MemoryShowdown
             key={game.finishedAt}
             teams={teams(game)}
-            labels={[playerName(0), playerName(1)]}
+            labels={game.scores.map((_, player) => playerName(player))}
             colors={PLAYER_COLORS}
             winners={winners(game)}
           >
             <CenteredOverlay>
-              <ResultCard game={game} onPlayAgain={dealNew} />
+              <ResultCard game={game} onPlayAgain={playAgain} />
             </CenteredOverlay>
           </MemoryShowdown>
         )}
