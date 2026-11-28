@@ -1,4 +1,5 @@
 import ButtonBase from "@mui/material/ButtonBase";
+import CardActionArea from "@mui/material/CardActionArea";
 import IconButton from "@mui/material/IconButton";
 import ListItemButton from "@mui/material/ListItemButton";
 import { createLink } from "@tanstack/react-router";
@@ -10,3 +11,4 @@ import { createLink } from "@tanstack/react-router";
 export const LinkedListItemButton = createLink(ListItemButton);
 export const LinkedButtonBase = createLink(ButtonBase);
 export const LinkedIconButton = createLink(IconButton);
+export const LinkedCardActionArea = createLink(CardActionArea);

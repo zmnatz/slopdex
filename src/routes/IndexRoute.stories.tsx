@@ -43,6 +43,12 @@ export const HomeFullPage: Story = {
     const { shell, page } = queries(canvasElement);
     expect(shell.getByText("Select a Pokémon to examine")).toBeTruthy();
 
+    // The home menu offers each activity as a card. Scoped to it because the
+    // sidebar links to the same activities.
+    const menu = within(shell.getByRole("navigation", { name: "Activities" }));
+    expect(menu.getByRole("link", { name: /memory match/i })).toBeVisible();
+    expect(menu.getByRole("link", { name: /who's that pokémon/i })).toBeVisible();
+
     // On narrow viewports the sidebar is a drawer behind the hamburger menu —
     // open it the way a user would, so the mocked list rows become visible.
     await openSidebar(canvasElement);
