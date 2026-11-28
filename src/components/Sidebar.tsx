@@ -24,6 +24,7 @@ import { DRAWER_WIDTH } from "../theme";
 import { GEN_RANGES } from "../utils/constants";
 import { LinkedButtonBase, LinkedListItemButton } from "../utils/linkedComponents";
 import { pokemonIdFromUrl, pokemonName } from "../utils/pokemon";
+import { HomeLink } from "./HomeLink";
 
 interface SidebarProps {
   filteredPokemon: { name: string; url: string }[];
@@ -31,7 +32,7 @@ interface SidebarProps {
   variant: "permanent" | "temporary";
   open: boolean;
   onClose: () => void;
-  /** Called after navigating to a Pokémon — used to close the drawer on mobile. */
+  /** Called after navigating to a Pokémon or home — used to close the drawer on mobile. */
   onNavigate?: () => void;
 }
 
@@ -146,7 +147,7 @@ export const Sidebar = memo(function Sidebar({
             textShadow: "2px 2px 0px #000",
           }}
         >
-          Pokédex
+          <HomeLink onClick={onNavigate} />
         </Typography>
       </Box>
       <Box sx={{ p: 2.5, display: "flex", flexDirection: "column", gap: 1.5 }}>

@@ -29,6 +29,15 @@ describe("Sidebar", () => {
     expect(screen.getByRole("heading", { name: "Pokédex" })).toBeTruthy();
   });
 
+  it("links the Pokédex title home", async () => {
+    const onNavigate = vi.fn();
+    await renderSidebar({ onNavigate });
+    const link = screen.getByRole("link", { name: "Pokédex" });
+    expect(link.getAttribute("href")).toBe("/");
+    fireEvent.click(link);
+    expect(onNavigate).toHaveBeenCalled();
+  });
+
   it("renders search input", async () => {
     await renderSidebar();
     expect(screen.getByPlaceholderText("Search all generations...")).toBeTruthy();

@@ -13,6 +13,7 @@ import { QueryErrorResetBoundary, useIsFetching } from "@tanstack/react-query";
 import { Outlet, useParams } from "@tanstack/react-router";
 import { Suspense, useCallback, useState } from "react";
 import { ErrorBoundary } from "react-error-boundary";
+import { HomeLink } from "../components/HomeLink";
 import { Sidebar } from "../components/Sidebar";
 import { usePokemonList } from "../hooks/usePokemonList";
 
@@ -116,7 +117,7 @@ export function AppLayout() {
               component="h1"
               sx={{ fontWeight: 900, textTransform: "uppercase", letterSpacing: 2 }}
             >
-              Pokédex
+              <HomeLink />
             </Typography>
           </Toolbar>
         </AppBar>

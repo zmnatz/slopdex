@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/tanstack-react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { pokeApiDetailFailureHandlers, pokeApiFailureHandler } from "../../.storybook/msw-handlers";
 import { previewQueryClient } from "../../.storybook/preview";
 import { AppPage } from "../test-utils/AppPage";
@@ -91,6 +91,40 @@ export const HomeSelectPokemon: Story = {
     await openSidebar(canvasElement);
     const selected = page.getAllByRole("link", { name: /charizard/i });
     expect(selected.some((el) => el.className.includes("Mui-selected"))).toBe(true);
+  },
+};
+
+/**
+ * The "Pokédex" title leads back to the home menu, both from the top bar and
+ * from inside the sidebar drawer.
+ */
+export const HomeFromTitle: Story = {
+  render: () => (
+    <AppPage initialEntry="/">
+      <IndexRoute />
+    </AppPage>
+  ),
+  play: async ({ canvasElement }) => {
+    const { shell, page } = queries(canvasElement);
+    const selectCharizard = async () => {
+      await openSidebar(canvasElement);
+      await userEvent.click(await page.findByRole("link", { name: /charizard/i }));
+      await shell.findByRole("heading", { name: "charizard" });
+    };
+
+    // From the top bar.
+    await selectCharizard();
+    const topBarTitle = await shell.findByRole("link", { name: "Pokédex" });
+    expect(topBarTitle).not.toHaveAttribute("aria-current");
+    await userEvent.click(topBarTitle);
+    await shell.findByRole("navigation", { name: "Activities" });
+
+    // From the drawer, which closes behind the navigation.
+    await selectCharizard();
+    await openSidebar(canvasElement);
+    await userEvent.click(await page.findByRole("link", { name: "Pokédex" }));
+    expect(await shell.findByRole("navigation", { name: "Activities" })).toBeTruthy();
+    await waitFor(() => expect(page.queryByRole("presentation")).toBeNull());
   },
 };
 
