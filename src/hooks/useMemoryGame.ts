@@ -91,6 +91,11 @@ function pokemonOn(game: GameState | null): MemoryPokemon[] {
   return [...new Map(game.board.cards.map((c) => [c.pokemon.id, c.pokemon])).values()];
 }
 
+/** Put a new Board straight into play, its cards already in their spots. */
+function withoutDeal(game: GameState, now: number): GameState {
+  return gameReducer(gameReducer(game, { type: "start" }), { type: "dealt", now });
+}
+
 /**
  * One session of Memory Match: dealing Boards (once `area` is first known),
  * playing them, and the deal, cries and mismatch delay that go with play.
@@ -101,11 +106,13 @@ export function useMemoryGame(area: Area | null, cardSize: number) {
   const [players, setPlayersState] = useState<PlayerCount>(1);
   const playersRef = useRef(players);
   const [status, setStatus] = useState<"loading" | "idle" | "error">("loading");
+  /** Start has been pressed, so a resized Board goes straight into play. */
+  const [started, setStarted] = useState(false);
   // Only the newest deal may land; a slider release can supersede one in flight.
   const latestDeal = useRef(0);
   const currentCry = useRef<HTMLAudioElement | null>(null);
 
-  const deal = async (size: number, keep: MemoryPokemon[]) => {
+  const deal = async (size: number, keep: MemoryPokemon[], inPlay: boolean) => {
     if (!area) return;
     const dealId = ++latestDeal.current;
     const grid = fitGrid(area, size);
@@ -120,7 +127,8 @@ export function useMemoryGame(area: Area | null, cardSize: number) {
     try {
       const pokemon = await loadPokemon(client, pairs, kept);
       if (dealId !== latestDeal.current) return;
-      setGame(newGame(dealBoard(pokemon, grid, orientation), playersRef.current));
+      const dealt = newGame(dealBoard(pokemon, grid, orientation), playersRef.current);
+      setGame(inPlay ? withoutDeal(dealt, Date.now()) : dealt);
       setStatus("idle");
     } catch {
       if (dealId !== latestDeal.current) return;
@@ -133,7 +141,7 @@ export function useMemoryGame(area: Area | null, cardSize: number) {
   useEffect(() => {
     if (!area || hasDealt.current) return;
     hasDealt.current = true;
-    void deal(cardSize, []);
+    void deal(cardSize, [], false);
     // Only the first measured area triggers a deal; later changes must not re-deal.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [area]);
@@ -170,7 +178,10 @@ export function useMemoryGame(area: Area | null, cardSize: number) {
       setGame((g) => g && gameReducer(g, { type: "setPlayers", players: count }));
     },
     /** Deal the cards out; play and the timer begin once the last one lands. */
-    start: () => setGame((g) => g && gameReducer(g, { type: "start" })),
+    start: () => {
+      setStarted(true);
+      setGame((g) => g && gameReducer(g, { type: "start" }));
+    },
     flip: (index: number) => {
       if (!game || !canFlip(game, index)) return;
       currentCry.current?.pause();
@@ -178,8 +189,13 @@ export function useMemoryGame(area: Area | null, cardSize: number) {
       setGame(gameReducer(game, { type: "flip", index, now: Date.now() }));
     },
     /** Deal a new Board at `size`, keeping as many of the current Pokémon as fit. */
-    resize: (size: number) => void deal(size, pokemonOn(game)),
-    /** Deal a Board of newly drawn Pokémon. */
-    dealNew: () => void deal(cardSize, []),
+    resize: (size: number) => void deal(size, pokemonOn(game), started),
+    /** Deal a Board of newly drawn Pokémon, which waits for Start. */
+    playAgain: () => {
+      setStarted(false);
+      void deal(cardSize, [], false);
+    },
+    /** Deal again after a failed load, still started if the player had pressed Start. */
+    retry: () => void deal(cardSize, [], started),
   };
 }
