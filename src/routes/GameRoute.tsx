@@ -65,11 +65,17 @@ export function GameRoute() {
       <Typography
         variant="h4"
         component="h2"
-        sx={{ fontWeight: 900, textTransform: "uppercase", color: "primary.dark", mb: 0.5 }}
+        sx={{
+          display: { xs: "none", sm: "block" },
+          fontWeight: 900,
+          textTransform: "uppercase",
+          color: "primary.dark",
+          mb: 0.5,
+        }}
       >
         Who&apos;s That Pokémon?
       </Typography>
-      <Typography sx={{ color: "#666", mb: 3 }}>
+      <Typography sx={{ display: { xs: "none", sm: "block" }, color: "#666", mb: 3 }}>
         Guess who it is from the clues, then click the card or press Space to flip it over. Do it
         again for the next Pokémon.
       </Typography>
