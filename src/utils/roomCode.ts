@@ -31,3 +31,19 @@ export function drawRoomCode(): RoomCode {
 export function roomPokemonName(id: number): string {
   return ROOM_POKEMON.find((p) => p.id === id)?.name ?? "";
 }
+
+const INVITE_PARAM = "join";
+
+/** A link that opens the app ready to join the room at `code`. */
+export function inviteLink(code: RoomCode): string {
+  const url = new URL(import.meta.env.BASE_URL, window.location.origin);
+  url.searchParams.set(INVITE_PARAM, code.map(roomPokemonName).join("-"));
+  return url.href;
+}
+
+/** The room an invite link's query leads to, or null if it isn't one. */
+export function readInvite(search: string): RoomCode | null {
+  const names = new URLSearchParams(search).get(INVITE_PARAM)?.toLowerCase().split("-") ?? [];
+  const ids = names.flatMap((name) => ROOM_POKEMON.find((p) => p.name === name)?.id ?? []);
+  return names.length === CODE_LENGTH && new Set(ids).size === CODE_LENGTH ? ids : null;
+}

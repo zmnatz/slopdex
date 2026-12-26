@@ -1,6 +1,7 @@
 import { ThemeProvider } from "@mui/material/styles";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  Outlet,
   RouterProvider,
   createMemoryHistory,
   createRootRoute,
@@ -9,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { RoomProvider } from "../hooks/RoomContext";
 import { theme } from "../theme";
 
 /**
@@ -21,12 +23,24 @@ import { theme } from "../theme";
  * before rendering means the match is already resolved by the time this
  * returns, so callers can use ordinary `getBy*` queries afterward.
  */
-export async function renderWithRouter(ui: ReactNode, initialPath = "/") {
-  const rootRoute = createRootRoute({ component: () => ui });
+export async function renderWithRouter(
+  ui: ReactNode,
+  initialPath = "/",
+  /** What to show at each path, for tests that move between them. */
+  pages: Record<string, ReactNode> = {},
+) {
+  const rootRoute = createRootRoute({
+    component: () => (
+      <RoomProvider>
+        {ui}
+        <Outlet />
+      </RoomProvider>
+    ),
+  });
   const indexRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/",
-    component: () => null,
+    component: () => pages["/"],
   });
   const pokemonRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -41,9 +55,18 @@ export async function renderWithRouter(ui: ReactNode, initialPath = "/") {
   const memoryRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/memory",
-    component: () => null,
+    component: () => pages["/memory"],
   });
-  const routeTree = rootRoute.addChildren([indexRoute, pokemonRoute, gameRoute, memoryRoute]);
+  const otherGameRoutes = ["/guess-who", "/type-showdown", "/higher-lower"].map((path) =>
+    createRoute({ getParentRoute: () => rootRoute, path, component: () => pages[path] }),
+  );
+  const routeTree = rootRoute.addChildren([
+    indexRoute,
+    pokemonRoute,
+    gameRoute,
+    memoryRoute,
+    ...otherGameRoutes,
+  ]);
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [initialPath] }),

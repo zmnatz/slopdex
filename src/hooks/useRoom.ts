@@ -1,227 +1,122 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { drawRoomCode, type RoomCode } from "../utils/roomCode";
-import { type Connection, joinRoom, type JoinProblem, openRoom } from "../utils/roomLink";
-
-export type RoomGame = "memory" | "whos-that";
-
-/** Why a host turned a device away. */
-export type Refusal = "full" | "started" | "other-game";
-
-export type RoomProblem = JoinProblem | Refusal | "lost";
-
-export type RoomState =
-  | { role: null }
-  | { role: "host"; status: "opening" | "open" | "failed"; code: RoomCode }
-  | {
-      role: "guest";
-      status: "connecting" | "joined" | "failed";
-      code: RoomCode;
-      problem?: RoomProblem;
-    };
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RoomGame, useRoomContext, type WaitReason } from "./RoomContext";
 
 export interface Guest<Info> {
   id: string;
   info: Info;
 }
 
-type FromGuest<Info, Message> =
-  | { kind: "hello"; game: RoomGame; id: string; info: Info }
-  | { kind: "message"; message: Message };
-
-type FromHost<Shared> =
-  | { kind: "shared"; shared: Shared; sentAt: number }
-  | { kind: "refused"; reason: Refusal };
-
-const GUEST_ID_KEY = "slopdex.room.guestId";
-const NOT_IN_ROOM: RoomState = { role: null };
-const MAX_CODE_DRAWS = 5;
-
-/** Identifies this tab, so a guest who drops out or reloads gets their place back. */
-function readGuestId(): string {
-  const fresh = Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join(
-    "",
-  );
-  try {
-    const saved = sessionStorage.getItem(GUEST_ID_KEY);
-    if (saved) return saved;
-    sessionStorage.setItem(GUEST_ID_KEY, fresh);
-  } catch {
-    // Without storage, a reloaded guest is simply a new one.
-  }
-  return fresh;
-}
+/** How long to hold a start for a device that hasn't followed: it may be asleep. */
+const ARRIVAL_GRACE_MS = 5000;
 
 /**
- * One game played across several devices. The host runs the game and shares its
- * state whenever it changes; guests show that state and send the host messages.
+ * One game's part in the room. The host runs the game and shares its state
+ * whenever it changes; guests show that state and send the host messages.
  */
 export function useRoom<Shared, Info, Message>(options: {
   game: RoomGame;
   /** What the host sends every guest. Must keep its identity until it changes. */
   shared: Shared;
-  /** What a guest tells the host about itself on joining. */
+  /** What a guest tells the host about itself on arriving. */
   info: Info;
-  /** Whether to turn away a device, given how many others are connected. */
-  refuse: (guestId: string, others: number) => Refusal | null;
+  /**
+   * Whether to keep a device waiting, given how many others are in the game.
+   * Asked again on every render, so it gets in as soon as this allows.
+   */
+  refuse: (guestId: string, others: number) => WaitReason | null;
   onMessage: (guestId: string, message: Message) => void;
 }) {
-  const [state, setState] = useState<RoomState>(NOT_IN_ROOM);
+  const { state, connected, guestId, incoming, clockShift, openGame, sendToGuest, sendToHost } =
+    useRoomContext();
+  const { game, shared } = options;
   const [guests, setGuests] = useState<Guest<Info>[]>([]);
-  const [received, setReceived] = useState<Shared | null>(null);
-  const [clockShift, setClockShift] = useState(0);
-  const [guestId] = useState(readGuestId);
-  const connections = useRef(new Map<string, Connection>());
-  const toHost = useRef<Connection | null>(null);
-  const closeLink = useRef<(() => void) | null>(null);
+  const [waiting, setWaiting] = useState<Guest<Info>[]>([]);
+  const [session] = useState(() => Math.random());
 
-  const latest = useRef(options);
+  const latest = useRef({ options, guests });
   useLayoutEffect(() => {
-    latest.current = options;
+    latest.current = { options, guests };
   });
 
-  const disconnect = useCallback(() => {
-    closeLink.current?.();
-    closeLink.current = null;
-    toHost.current = null;
-    connections.current.clear();
-  }, []);
-
-  const leave = useCallback(() => {
-    disconnect();
-    setGuests([]);
-    setReceived(null);
-    setState(NOT_IN_ROOM);
-  }, [disconnect]);
-
-  // Closing the link as the page goes tells the other devices at once.
   useEffect(() => {
-    window.addEventListener("pagehide", leave);
-    return () => {
-      window.removeEventListener("pagehide", leave);
-      disconnect();
-    };
-  }, [leave, disconnect]);
+    const remove = (id: string) => (all: Guest<Info>[]) => all.filter((g) => g.id !== id);
+    return openGame({
+      game,
+      session,
+      onReady: (id, info) => setWaiting((all) => [...remove(id)(all), { id, info: info as Info }]),
+      onMessage: (id, message) => {
+        if (!latest.current.guests.some((g) => g.id === id)) return;
+        latest.current.options.onMessage(id, message as Message);
+      },
+      onGone: (id) => {
+        setWaiting(remove(id));
+        setGuests(remove(id));
+      },
+    });
+  }, [openGame, game, session]);
 
-  const { shared } = options;
+  // Let in whoever the game has room for, in the order they arrived.
+  const inGame = [...guests];
+  const kept: { guest: Guest<Info>; reason: WaitReason }[] = [];
+  for (const guest of waiting) {
+    const place = inGame.findIndex((g) => g.id === guest.id);
+    const others = inGame.length - (place >= 0 ? 1 : 0);
+    const reason = options.refuse(guest.id, others);
+    if (reason) kept.push({ guest, reason });
+    else if (place >= 0) inGame[place] = guest;
+    else inGame.push(guest);
+  }
+  const letIn = kept.length < waiting.length;
   useEffect(() => {
-    const update: FromHost<Shared> = { kind: "shared", shared, sentAt: Date.now() };
-    for (const connection of connections.current.values()) connection.send(update);
-  }, [shared]);
+    if (!letIn) return;
+    setGuests(inGame);
+    setWaiting(kept.map(({ guest }) => guest));
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [letIn, waiting]);
 
-  const welcome = (connection: Connection) => {
-    let joinedAs: string | null = null;
-    const isCurrent = () => joinedAs !== null && connections.current.get(joinedAs) === connection;
-    return {
-      onData: (data: unknown) => {
-        const packet = data as FromGuest<Info, Message>;
-        if (packet?.kind === "message" && joinedAs !== null && isCurrent()) {
-          latest.current.onMessage(joinedAs, packet.message);
-        }
-        if (packet?.kind !== "hello" || joinedAs !== null) return;
+  const keptWaiting = kept.map(({ guest, reason }) => `${guest.id} ${reason}`).join();
+  useEffect(() => {
+    for (const { guest, reason } of kept) {
+      sendToGuest(guest.id, { kind: "waiting", session, reason });
+    }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [keptWaiting, sendToGuest, session]);
 
-        const { id, info, game } = packet;
-        const others = [...connections.current.keys()].filter((key) => key !== id).length;
-        const reason =
-          game === latest.current.game ? latest.current.refuse(id, others) : "other-game";
-        if (reason) {
-          // The guest hangs up once it has read this.
-          connection.send({ kind: "refused", reason } satisfies FromHost<Shared>);
-          return;
-        }
-        joinedAs = id;
-        // A returning guest may be back before its old connection is noticed missing.
-        connections.current.get(id)?.close();
-        connections.current.set(id, connection);
-        connection.send({
-          kind: "shared",
-          shared: latest.current.shared,
-          sentAt: Date.now(),
-        } satisfies FromHost<Shared>);
-        setGuests((all) =>
-          all.some((g) => g.id === id)
-            ? all.map((g) => (g.id === id ? { id, info } : g))
-            : [...all, { id, info }],
-        );
-      },
-      onClose: () => {
-        if (joinedAs === null || !isCurrent()) return;
-        connections.current.delete(joinedAs);
-        setGuests((all) => all.filter((g) => g.id !== joinedAs));
-      },
-    };
-  };
+  useEffect(() => {
+    for (const { id } of guests) sendToGuest(id, { kind: "shared", session, shared });
+  }, [guests, shared, sendToGuest, session]);
 
-  const host = (draws = 1) => {
-    leave();
-    const code = drawRoomCode();
-    setState({ role: "host", status: "opening", code });
-    closeLink.current = openRoom(code, {
-      onOpen: () => setState({ role: "host", status: "open", code }),
-      onTaken: () =>
-        draws < MAX_CODE_DRAWS
-          ? host(draws + 1)
-          : setState({ role: "host", status: "failed", code }),
-      onError: () => setState({ role: "host", status: "failed", code }),
-      onConnection: welcome,
-    });
-  };
+  const missing = connected - guests.length - waiting.length;
+  const [gaveUpOn, setGaveUpOn] = useState(0);
+  useEffect(() => {
+    if (missing <= 0) return;
+    const timer = setTimeout(() => setGaveUpOn(missing), ARRIVAL_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [missing]);
 
-  const join = (code: RoomCode) => {
-    disconnect();
-    setGuests([]);
-    setState({ role: "guest", status: "connecting", code });
-    let synced = false;
-    const fail = (problem: RoomProblem) => {
-      disconnect();
-      setState({ role: "guest", status: "failed", code, problem });
-    };
-    closeLink.current = joinRoom(code, {
-      onOpen: (connection) => {
-        toHost.current = connection;
-        const { game, info } = latest.current;
-        connection.send({ kind: "hello", game, id: guestId, info } satisfies FromGuest<
-          Info,
-          Message
-        >);
-      },
-      onData: (data) => {
-        const packet = data as FromHost<Shared>;
-        if (packet.kind === "refused") return fail(packet.reason);
-        if (!synced) {
-          synced = true;
-          setClockShift(Date.now() - packet.sentAt);
-        }
-        setReceived(packet.shared);
-        setState((s) =>
-          s.role === "guest" && s.status === "joined"
-            ? s
-            : { role: "guest", status: "joined", code },
-        );
-      },
-      onClose: () => fail("lost"),
-      onProblem: fail,
-    });
-  };
+  // Following the host: this device is ready once it's showing the same game.
+  const here = state.role === "guest" && incoming?.game === game ? incoming : null;
+  const arrival = here?.arrival;
+  useEffect(() => {
+    if (!here) return;
+    const { info } = latest.current.options;
+    sendToHost({ kind: "ready", session: here.session, info });
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrival, sendToHost]);
 
   return {
     state,
-    /** Hosting: the devices connected now, in the order they joined. */
+    /** Hosting: the devices in this game, in the order they joined it. */
     guests,
+    /** Hosting: a connected device is still on its way to this game, so don't start yet. */
+    arriving: missing > gaveUpOn,
     /** This device's id when it's a guest. */
     guestId,
-    /** The host's state, once this device has joined. Kept while the connection is lost. */
-    received: state.role === "guest" ? received : null,
-    /** Add to a time from the host to get this device's time. */
+    /** The host's state, once this device is in the game. Kept while the connection is lost. */
+    received: (here?.shared ?? null) as Shared | null,
     clockShift,
-    host: () => host(),
-    join,
-    leave,
-    send: (message: Message) =>
-      toHost.current?.send({ kind: "message", message } satisfies FromGuest<Info, Message>),
+    send: (message: Message) => {
+      if (here) sendToHost({ kind: "message", session: here.session, message });
+    },
   };
 }
-
-export type RoomControls = Pick<
-  ReturnType<typeof useRoom<unknown, unknown, unknown>>,
-  "state" | "host" | "join" | "leave"
-> & { guests: readonly { id: string }[] };

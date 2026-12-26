@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { drawRoomCode, ROOM_POKEMON } from "./roomCode";
+import { drawRoomCode, inviteLink, readInvite, ROOM_POKEMON } from "./roomCode";
 
 describe("room codes", () => {
   it("offers 12 different Pokémon, Eevee and Mudkip among them", () => {
@@ -17,4 +17,15 @@ describe("room codes", () => {
       expect(code.every((id) => ids.includes(id))).toBe(true);
     }
   });
+
+  it("survives a trip through an invite link, in order", () => {
+    const link = new URL(inviteLink([258, 133, 25]));
+    expect(link.search).toBe("?join=mudkip-eevee-pikachu");
+    expect(readInvite(link.search)).toEqual([258, 133, 25]);
+  });
+
+  it.each(["", "?join=", "?join=mudkip-eevee", "?join=mudkip-mudkip-eevee", "?join=a-b-c"])(
+    "ignores %j, which isn't an invite",
+    (search) => expect(readInvite(search)).toBeNull(),
+  );
 });

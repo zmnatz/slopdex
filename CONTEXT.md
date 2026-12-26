@@ -42,17 +42,33 @@ A round-based activity in the app. Each **Round** shows a random Pokémon's full
 
 A timed matching activity in the app, separate from **Who's That Pokémon?**, for one to four players. Players flip cards two at a time to find every **Pair** on a **Board**. There is no time limit: play continues until every Pair is matched. A single player's only score is the elapsed time, from the end of the **Deal** to the final match. Several players take turns, scoring the Pairs they match: a mismatch passes the turn, and the most Pairs wins. No score is kept after the Board ends. The card size and player count can be changed until the **First move**. Cards show only a Pokémon's artwork, never its name or types. In a **Room**, the host may have several players on its own device and each **Guest** adds one, up to four in all; cards are disabled on a device when it isn't the turn of one of its players.
 
+### Higher or Lower
+
+An activity in the app. Each question shows two Pokémon and one stat (weight, height or speed), with only the first one's value showing: is the second's higher or lower? Equal values make either answer right. The second Pokémon becomes the first of the next question. Alone, the score is a streak that ends at the first mistake, and the best is remembered on the device. In a **Room**, it's a match of 10 questions with one player per device: everyone answers before the reveal, and the most right answers wins.
+
+### Guess Who?
+
+An activity in the app for exactly two devices in a **Room**. Both show the same 24 Pokémon, and each player holds a secret one. Players take turns asking a question out loud (the app never sees it) and ruling out Pokémon. Guessing the other's secret Pokémon wins; a wrong guess ends the turn. Ruling out and guessing are disabled when it isn't the device's turn.
+
+### Type Showdown
+
+An activity in the app for two to four devices in a **Room**, one player each. Everyone is dealt five Pokémon, face up to all. Each round, every player secretly picks one they haven't used; once all have picked, they're revealed. A player scores a point for each opponent whose types theirs hit harder than they hit back, going by the better of its own types. The most points after five rounds wins. Not to be confused with **Showdown**, the animation in **Memory Match**.
+
 ### Room
 
-One activity (**Who's That Pokémon?** or **Memory Match**) played on several devices. The **host** device runs the game; each **Guest** device shows the host's game and asks it to act. Works between any devices that can reach each other, usually on the same Wi-Fi. See `docs/adr/0002-peer-to-peer-rooms.md`.
+Several devices staying together to play the activities. The **host** device drives: it runs each game, and opening another takes every **Guest** there too. Between games, guests wait on the home page. Works between any devices that can reach each other, usually on the same Wi-Fi. See `docs/adr/0002-peer-to-peer-rooms.md`.
 
 ### Room code
 
-The three different Pokémon, in order, that identify a **Room**. The host is given them at random from a fixed group of 12, and a guest joins by picking the same three in the same order. There is no further approval.
+The three different Pokémon, in order, that identify a **Room**. The host is given them at random from a fixed group of 12, and a guest joins by picking the same three in the same order. There is no further approval. An invite link carries the code, and opens the app ready to join.
+
+### Player's Pokémon
+
+The Pokémon a player goes by, shown in the menu bar on their own device and beside their name in the scores. It starts out random; a player can switch to any of six, or draw another at random. In the menu bar it lights up when it's that player's turn. A player can also set a name, remembered on the device, which replaces "Player 1" and so on for everyone.
 
 ### Guest
 
-A device that has joined a **Room**. In **Memory Match** it's one player, whose place is fixed at the **First move**: no new guest can join after that until the next Board. A guest that drops out is **away**, its turns skipped, and gets its place back if the same browser tab rejoins.
+A device that has joined a **Room**. It shows whatever the host has open and asks the host to act; it can't go anywhere else until it disconnects. One that arrives mid-game, or that the game has no place for, stays in the room and waits. In **Memory Match** it's one player, whose place is fixed at the **First move**: no new guest can join after that until the next Board. In **Higher or Lower** and **Type Showdown**, no one can join between the start of a match and its end. A guest that drops out is **away**, its turns skipped, and gets its place back if the same browser tab rejoins.
 
 ### First move
 

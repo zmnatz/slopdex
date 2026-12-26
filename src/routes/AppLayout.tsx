@@ -16,8 +16,10 @@ import { Suspense, useCallback, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ErrorBoundary } from "react-error-boundary";
 import { HomeLink } from "../components/HomeLink";
+import { PlayerBadges } from "../components/PlayerAvatar";
 import { ShortcutsHelp } from "../components/ShortcutsHelp";
 import { Sidebar } from "../components/Sidebar";
+import { useRoomContext } from "../hooks/RoomContext";
 import { usePokemonList } from "../hooks/usePokemonList";
 import { useShortcuts } from "../hooks/useShortcuts";
 import { focusContent } from "../utils/keyboard";
@@ -146,6 +148,11 @@ export function AppLayout() {
     }
   });
 
+  const { state: roomState, turn } = useRoomContext();
+  const showPlayers =
+    turn !== null ||
+    (roomState.role !== null && (roomState.status === "open" || roomState.status === "joined"));
+
   const onGame = Boolean(useMatchRoute()({ to: "/game" }));
   const help = (
     <ShortcutsHelp
@@ -185,7 +192,10 @@ export function AppLayout() {
             >
               <HomeLink />
             </Typography>
-            <Box sx={{ ml: "auto" }}>{help}</Box>
+            <Box sx={{ ml: "auto", minWidth: 0 }}>
+              <PlayerBadges />
+            </Box>
+            {help}
           </Toolbar>
         </AppBar>
       )}
@@ -209,12 +219,27 @@ export function AppLayout() {
         }}
       >
         {isMobile && <Toolbar />}
+        {!isMobile && showPlayers && (
+          <Box
+            component="header"
+            sx={{
+              display: "flex",
+              justifyContent: "center",
+              flexShrink: 0,
+              py: 0.75,
+              bgcolor: "primary.main",
+              color: "primary.contrastText",
+            }}
+          >
+            <PlayerBadges />
+          </Box>
+        )}
         {!isMobile && (
           // Stacked in the main area's left padding, clear of the content.
           <Box
             sx={{
               position: "absolute",
-              top: 8,
+              top: showPlayers ? 64 : 8,
               left: 3,
               zIndex: 1,
               display: "flex",
