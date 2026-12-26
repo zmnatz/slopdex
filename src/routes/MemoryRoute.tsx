@@ -10,6 +10,7 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { useTheme } from "@mui/material/styles";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Confetti } from "../components/Celebration";
 import { MemoryCard } from "../components/MemoryCard";
 import { MemoryShowdown } from "../components/MemoryShowdown";
 import { PlayerAvatar, PlayerBadges, ShowTurn } from "../components/PlayerAvatar";
@@ -47,6 +48,7 @@ import {
   teams,
   winners,
 } from "../utils/memoryGame";
+import { MENU_BAR_SX, MENU_ICON_SX } from "../theme";
 import { hostPlayerKey } from "../utils/avatars";
 import { PLAYER_COLORS } from "../utils/players";
 import { MEMORY_SHORTCUTS } from "../utils/shortcuts";
@@ -598,17 +600,21 @@ export function MemoryRoute() {
           flexShrink: 0,
           bgcolor: "primary.main",
           color: "primary.contrastText",
-          minHeight: 48,
+          ...MENU_BAR_SX,
           // On a phone, the players get a line of their own.
           flexWrap: isGuest ? "nowrap" : { xs: "wrap", md: "nowrap" },
-          pt: "env(safe-area-inset-top)",
           pl: "max(8px, env(safe-area-inset-left))",
           pr: "max(16px, env(safe-area-inset-right))",
         }}
       >
         {/* A guest goes where the host goes. */}
         {!isGuest && (
-          <LinkedIconButton to="/" aria-label="Back to Pokédex" color="inherit">
+          <LinkedIconButton
+            to="/"
+            aria-label="Back to Pokédex"
+            color="inherit"
+            sx={{ ...MENU_ICON_SX, my: 1 }}
+          >
             <ArrowBackRoundedIcon />
           </LinkedIconButton>
         )}
@@ -626,6 +632,7 @@ export function MemoryRoute() {
                 "& .MuiToggleButton-root": {
                   color: "inherit",
                   borderColor: "currentColor",
+                  height: 40,
                   px: { xs: 0.75, sm: 1.25 },
                   py: 0.25,
                   fontWeight: 700,
@@ -675,8 +682,12 @@ export function MemoryRoute() {
             <Box
               sx={
                 isGuest
-                  ? { flex: 1, minWidth: 0, py: 0.5, pl: 1, display: "flex" }
-                  : { order: { xs: 1, md: 0 }, flexBasis: { xs: "100%", md: "auto" }, py: 0.5 }
+                  ? { flex: 1, minWidth: 0, display: "flex" }
+                  : {
+                      order: { xs: 1, md: 0 },
+                      flexBasis: { xs: "100%", md: "auto" },
+                      pb: { xs: 0.75, md: 0 },
+                    }
               }
             >
               <PlayerBadges />
@@ -831,6 +842,7 @@ export function MemoryRoute() {
         {game?.phase === "finished" && game.players === 1 && (
           <CenteredOverlay>
             {/* Delayed so the final card finishes flipping first. */}
+            <Confetti delayMs={450} />
             <ResultCard
               nameOf={nameOf}
               game={game}
@@ -848,6 +860,7 @@ export function MemoryRoute() {
             colors={PLAYER_COLORS}
             winners={winners(game)}
           >
+            {winners(game).some((i) => playersHere.includes(i)) && <Confetti />}
             <CenteredOverlay>
               <ResultCard
                 nameOf={nameOf}

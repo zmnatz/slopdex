@@ -8,6 +8,7 @@ import IconButton from "@mui/material/IconButton";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import { useShortcuts } from "../hooks/useShortcuts";
+import { MENU_ICON_SX } from "../theme";
 import { GENERAL_SHORTCUTS, type ShortcutSection } from "../utils/shortcuts";
 
 function Key({ label }: { label: string }) {
@@ -50,7 +51,7 @@ export function ShortcutsHelp({ sections }: { sections: ShortcutSection[] }) {
         aria-label="Keyboard shortcuts"
         title="Keyboard shortcuts (?)"
         color="inherit"
-        size="small"
+        sx={MENU_ICON_SX}
         onClick={() => setOpen(true)}
       >
         <KeyboardIcon />

@@ -25,7 +25,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { memo, type Ref, useCallback, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useFilters } from "../hooks/FiltersContext";
-import { DRAWER_WIDTH } from "../theme";
+import { DRAWER_WIDTH, MENU_BAR_SX } from "../theme";
 import { GEN_RANGES } from "../utils/constants";
 import { LinkedButtonBase, LinkedListItemButton } from "../utils/linkedComponents";
 import { pokemonIdFromUrl, pokemonName } from "../utils/pokemon";
@@ -249,9 +249,20 @@ export const Sidebar = memo(function Sidebar({
       onKeyDown={onSidebarKeyDown}
       sx={{ display: "flex", flexDirection: "column", height: "100%", bgcolor: "primary.main" }}
     >
-      <Box sx={{ bgcolor: "primary.dark", color: "#fff", textAlign: "center", py: 3, px: 2.5 }}>
+      <Box
+        sx={{
+          // Level with the menu bar beside it.
+          ...MENU_BAR_SX,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+          bgcolor: "primary.dark",
+          color: "#fff",
+        }}
+      >
         <Typography
-          variant="h4"
+          variant="h5"
           component="h1"
           sx={{
             fontWeight: 900,

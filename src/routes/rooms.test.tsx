@@ -1,5 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { PlayerBadges } from "../components/PlayerAvatar";
+import { RoomButton } from "../components/RoomButton";
 import { createFakeRoomLink } from "../test-utils/fakeRoomLink";
 import { renderWithRouter } from "../test-utils/renderWithRouter";
 import { dealDurationMs, MISMATCH_DELAY_MS } from "../utils/memoryGame";
@@ -60,6 +63,16 @@ vi.stubGlobal(
     pause() {}
   },
 );
+
+/** These pages get the Wi-Fi button and their players from AppLayout's menu bar. */
+const withMenuBar = (page: ReactNode) => (
+  <>
+    <PlayerBadges />
+    <RoomButton />
+    {page}
+  </>
+);
+const renderPage = (page: ReactNode) => renderWithRouter(withMenuBar(page));
 
 const AREA = { width: 400, height: 400 };
 
@@ -282,7 +295,7 @@ describe("Who's That Pokémon? on several devices", () => {
   const masked = () => screen.getByTestId("flip-card").dataset.masked;
 
   it("lets a guest reveal the host's card", async () => {
-    await renderWithRouter(<GameRoute />);
+    await renderPage(<GameRoute />);
     await screen.findByTestId("flip-card");
     await host();
     const guest = link().connectGuest("guest-a", null);
@@ -298,7 +311,7 @@ describe("Who's That Pokémon? on several devices", () => {
   });
 
   it("follows the host's rounds, and asks the host to flip", async () => {
-    await renderWithRouter(<GameRoute />);
+    await renderPage(<GameRoute />);
     await join("whos-that");
     link().share({ upcoming: [25, 1], revealed: false, flipping: false });
     // Both the own round and the host's start hidden, so wait for the host's to load.
@@ -323,7 +336,11 @@ const disabled = (name: string | RegExp) =>
 describe("Guess Who?", () => {
   it("hands the turn over, disabling the board, until the guest guesses right", async () => {
     vi.spyOn(Math, "random").mockReturnValue(0.4); // The host goes first.
-    await renderWithRouter(<GuessWhoRoute />);
+    // jsdom has no scrollIntoView, and browsers have begun returning a promise from it.
+    const scrollIntoView = vi.fn(() => Promise.resolve());
+    Object.assign(Element.prototype, { scrollIntoView });
+    onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "scrollIntoView"));
+    await renderPage(<GuessWhoRoute />);
     await host();
     const guest = link().connectGuest("guest-a", null);
     await closeDialog();
@@ -346,12 +363,20 @@ describe("Guess Who?", () => {
     guest.send({ type: "guess", gameId: guest.shared().id, pokemonId });
     expect(screen.getByText(/you lose/i)).toBeTruthy();
     expect(guest.shared().secrets[0]).toBe(pokemonId);
+    const end = screen.getByTestId("match-end");
+    const outcomes = [...end.querySelectorAll<HTMLElement>("[data-outcome]")];
+    expect(outcomes.map((e) => e.dataset.outcome)).toEqual(["lose", "win"]);
+    expect(screen.queryByTestId("confetti")).toBeNull();
+
+    click("Play again");
+    expect(await screen.findByText(/Your turn\. /)).toBeTruthy();
+    expect(screen.queryByTestId("match-end")).toBeNull();
   });
 });
 
 describe("Type Showdown", () => {
   it("locks a pick in, then reveals both", async () => {
-    await renderWithRouter(<TypeShowdownRoute />);
+    await renderPage(<TypeShowdownRoute />);
     await host();
     expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
     const guest = link().connectGuest("guest-a", null);
@@ -378,7 +403,7 @@ describe("Type Showdown", () => {
 describe("Higher or Lower", () => {
   it("is played alone, keeping a streak", async () => {
     // Every mock Pokémon has the same values, so any answer is right.
-    await renderWithRouter(<HigherLowerRoute />);
+    await renderPage(<HigherLowerRoute />);
     fireEvent.click(await screen.findByRole("button", { name: "higher" }));
     expect(screen.getByText("Right!")).toBeTruthy();
     click("Next");
@@ -386,7 +411,7 @@ describe("Higher or Lower", () => {
   });
 
   it("starts a match with the devices that joined, revealing once all have answered", async () => {
-    await renderWithRouter(<HigherLowerRoute />);
+    await renderPage(<HigherLowerRoute />);
     await screen.findByRole("button", { name: "higher" });
     await host();
     const guest = link().connectGuest("guest-a", null);
@@ -407,10 +432,10 @@ describe("following the host", () => {
   /** The real routes, so moving between games opens and closes them. */
   async function renderApp(path: string) {
     const { router } = await renderWithRouter(null, path, {
-      "/": <IndexRoute />,
+      "/": withMenuBar(<IndexRoute />),
       "/memory": <MemoryRoute />,
-      "/guess-who": <GuessWhoRoute />,
-      "/higher-lower": <HigherLowerRoute />,
+      "/guess-who": withMenuBar(<GuessWhoRoute />),
+      "/higher-lower": withMenuBar(<HigherLowerRoute />),
     });
     return router;
   }
@@ -434,7 +459,7 @@ describe("following the host", () => {
   });
 
   it("holds Start for a device that's still on its way", async () => {
-    await renderWithRouter(<TypeShowdownRoute />);
+    await renderPage(<TypeShowdownRoute />);
     await host();
     link().connectGuest("a", null);
     const slow = link().connectGuest("b", null, undefined, false);
@@ -501,7 +526,7 @@ describe("players' Pokémon", () => {
   });
 
   it("offers six to pick from, and tells the host", async () => {
-    await renderWithRouter(<GuessWhoRoute />);
+    await renderPage(<GuessWhoRoute />);
     click("Play on several devices");
     const choices = within(screen.getByRole("group", { name: "Your Pokémon" }));
     const tiles = await waitFor(() => {
@@ -522,9 +547,19 @@ describe("players' Pokémon", () => {
     });
   });
 
+  it("closes the form on Enter, keeping the name", async () => {
+    await renderPage(<IndexRoute />);
+    click("Play on several devices");
+    const name = screen.getByLabelText("Name");
+    fireEvent.change(name, { target: { value: "Brock" } });
+    fireEvent.keyDown(name, { key: "Enter" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(localStorage.getItem("slopdex.playerNames")).toContain("Brock");
+  });
+
   it("passes everyone's name and Pokémon on, and shows names in place of numbers", async () => {
     localStorage.setItem("slopdex.playerNames", JSON.stringify(["Misty"]));
-    await renderWithRouter(<TypeShowdownRoute />);
+    await renderPage(<TypeShowdownRoute />);
     await host();
     const a = link().connectGuest("a", null, { pokemonId: 25, name: "Ash" });
     link().connectGuest("b", null, { pokemonId: 133, name: "x".repeat(99) });
@@ -547,7 +582,7 @@ describe("invite links", () => {
   it("opens on a join screen for that room, once", async () => {
     window.history.replaceState(null, "", "/?join=mudkip-eevee-pikachu");
     const joinRoom = vi.spyOn(link().module, "joinRoom");
-    await renderWithRouter(<IndexRoute />);
+    await renderPage(<IndexRoute />);
     expect(screen.getByText("You're invited!")).toBeTruthy();
     click("Join this game");
     expect(joinRoom.mock.calls[0][0]).toEqual([258, 133, 25]);
@@ -560,7 +595,7 @@ describe("invite links", () => {
       "navigator",
       Object.assign(Object.create(navigator), { clipboard: { writeText } }),
     );
-    await renderWithRouter(<IndexRoute />);
+    await renderPage(<IndexRoute />);
     await host();
     click("Send invite link");
     expect(await screen.findByRole("button", { name: "Link copied" })).toBeTruthy();

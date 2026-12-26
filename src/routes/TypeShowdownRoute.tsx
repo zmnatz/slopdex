@@ -2,6 +2,9 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import { useCallback, useMemo, useState } from "react";
+import { Battle } from "../components/Battle";
+import { battleMs } from "../utils/battle";
+import { MatchEnd, PopIn, STAGE } from "../components/Celebration";
 import { GamePanel, LoadingPokemon, MultiDeviceGame } from "../components/MultiDeviceGame";
 import { ShowTurn } from "../components/PlayerAvatar";
 import { PlayerScores } from "../components/PlayerScores";
@@ -9,7 +12,7 @@ import { PokemonTile } from "../components/PokemonTile";
 import { usePlayerNames } from "../hooks/RoomContext";
 import { usePokemonSet } from "../hooks/usePokemonSet";
 import { MAX_DEVICES, useSeatedRoom } from "../hooks/useSeatedRoom";
-import { matchResult, PLAYER_COLORS } from "../utils/players";
+import { leadersOf, matchResult, PLAYER_COLORS } from "../utils/players";
 import {
   HAND_SIZE,
   newTypeShowdown,
@@ -95,7 +98,7 @@ export function TypeShowdownRoute() {
               {startButton("Start")}
             </>
           ) : (
-            <Typography>Tap the Wi-Fi button above to host or join.</Typography>
+            <Typography>Tap the Wi-Fi button in the menu bar to host or join.</Typography>
           )}
         </GamePanel>
       )}
@@ -149,40 +152,63 @@ function Match({
 
   const lastPicks = phase === "picking" ? null : rounds[round - 1];
   const results = lastPicks && roundResults(lastPicks, typesOf);
+  const fighting = players.filter((i) => lastPicks && lastPicks[i] !== null);
+  const noPoints = results?.every((beaten) => beaten.length === 0);
 
   return (
     <>
       <ShowTurn players={[playerKeys[player]]} active={canPick ? playerKeys[player] : null} />
       <PlayerScores playerKeys={playerKeys} scores={scores} player={player} away={away} />
-      <Typography role="status" sx={{ textAlign: "center", fontWeight: 900, fontSize: 20 }}>
-        {message}
-      </Typography>
+      {phase === "finished" ? (
+        <MatchEnd
+          playerKeys={playerKeys}
+          teams={players.map((i) =>
+            rounds.flatMap((picks) => (picks[i] === null ? [] : [pokemon.get(picks[i])!])),
+          )}
+          winners={leadersOf(scores)}
+          player={player}
+          message={message}
+        />
+      ) : (
+        <Typography role="status" sx={{ textAlign: "center", fontWeight: 900, fontSize: 20 }}>
+          {message}
+        </Typography>
+      )}
 
-      {lastPicks && results && (
+      {phase === "revealed" && lastPicks && results && (
         <Box
           role="group"
           aria-label="Revealed Pokémon"
-          sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 2 }}
+          sx={{ borderRadius: 3, overflow: "hidden", background: STAGE }}
         >
-          {players.map((i) => {
-            const id = lastPicks[i];
-            if (id === null) return null;
-            return (
-              <Box key={i} sx={{ width: 136, textAlign: "center" }}>
-                <Typography sx={{ fontWeight: 900, color: PLAYER_COLORS[i] }}>
-                  {label(i)}
-                </Typography>
-                <PokemonTile pokeData={pokemon.get(id)!} highlight={PLAYER_COLORS[i]} />
-                <Typography sx={{ mt: 0.5, fontWeight: 700, fontSize: 14 }}>
+          <Battle
+            key={`${gameId} ${round}`}
+            teams={fighting.map((i) => ({
+              label: label(i),
+              color: PLAYER_COLORS[i],
+              outcome: noPoints ? "tie" : results[i].length > 0 ? "win" : "lose",
+              fighters: (
+                <Box sx={{ width: fighting.length > 2 ? { xs: 88, sm: 120 } : 120 }}>
+                  <PokemonTile pokeData={pokemon.get(lastPicks[i]!)!} />
+                </Box>
+              ),
+            }))}
+            sx={{ pt: 3, pb: 4, rowGap: 2 }}
+          />
+          <Box sx={{ pb: 2, px: 1, textAlign: "center", color: "#fff" }}>
+            <PopIn key={`${gameId} ${round}`} delayMs={battleMs(fighting.length)}>
+              {fighting.map((i) => (
+                <Typography key={i} sx={{ fontWeight: 800 }}>
+                  {label(i)}:{" "}
                   {results[i].length > 0
-                    ? `+${results[i].length}: beats ${results[i]
+                    ? `+${results[i].length}, beats ${results[i]
                         .map((other) => (other === player ? "you" : nameOf(other)))
                         .join(" & ")}`
-                    : "No points"}
+                    : "no points"}
                 </Typography>
-              </Box>
-            );
-          })}
+              ))}
+            </PopIn>
+          </Box>
         </Box>
       )}
 

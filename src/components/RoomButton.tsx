@@ -12,6 +12,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
+import { MENU_ICON_SX } from "../theme";
 import { AvatarPicker } from "./PlayerAvatar";
 import { type RoomProblem, useRoomContext } from "../hooks/RoomContext";
 import { pokeApi } from "../utils/api";
@@ -204,13 +205,21 @@ export function RoomButton({ labelled = false }: { labelled?: boolean }) {
     if (state.role && state.status === "failed") room.leave();
   };
 
+  const acceptInvite = () => {
+    if (!invite) return;
+    dismissInvite();
+    room.join(invite);
+  };
+
   return (
     <>
       {labelled ? (
         <Button
-          variant={state.role ? "contained" : "outlined"}
+          color="inherit"
+          variant="outlined"
           startIcon={<WifiIcon />}
           onClick={() => setOpen(true)}
+          sx={{ height: 40, bgcolor: state.role ? "rgba(0, 0, 0, 0.25)" : undefined }}
         >
           {status}
         </Button>
@@ -219,9 +228,8 @@ export function RoomButton({ labelled = false }: { labelled?: boolean }) {
           aria-label={status}
           title={status}
           color="inherit"
-          size="small"
           onClick={() => setOpen(true)}
-          sx={state.role ? { bgcolor: "rgba(128,128,128,0.35)" } : undefined}
+          sx={{ ...MENU_ICON_SX, bgcolor: state.role ? "rgba(0, 0, 0, 0.25)" : undefined }}
         >
           <WifiIcon />
         </IconButton>
@@ -241,15 +249,8 @@ export function RoomButton({ labelled = false }: { labelled?: boolean }) {
             <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <CodeDisplay code={invite} label="The game's Pokémon" />
               <Typography sx={{ fontWeight: 900 }}>Who will you be?</Typography>
-              <AvatarPicker player={0} />
-              <Button
-                variant="contained"
-                size="large"
-                onClick={() => {
-                  dismissInvite();
-                  room.join(invite);
-                }}
-              >
+              <AvatarPicker player={0} onSubmit={acceptInvite} />
+              <Button variant="contained" size="large" onClick={acceptInvite}>
                 Join this game
               </Button>
             </Box>
@@ -260,7 +261,7 @@ export function RoomButton({ labelled = false }: { labelled?: boolean }) {
                 One device hosts. The others join with its {CODE_LENGTH} Pokémon.
               </Typography>
               <Typography sx={{ fontWeight: 900 }}>Who will you be?</Typography>
-              <AvatarPicker player={0} />
+              <AvatarPicker player={0} onSubmit={close} />
               <Button variant="contained" size="large" onClick={room.host}>
                 Host
               </Button>
