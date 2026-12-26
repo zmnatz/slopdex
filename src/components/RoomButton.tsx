@@ -1,3 +1,4 @@
+import ShareIcon from "@mui/icons-material/Share";
 import WifiIcon from "@mui/icons-material/Wifi";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -11,18 +12,23 @@ import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
-import type { RoomControls, RoomProblem } from "../hooks/useRoom";
+import { AvatarPicker } from "./PlayerAvatar";
+import { type RoomProblem, useRoomContext } from "../hooks/RoomContext";
 import { pokeApi } from "../utils/api";
 import { pokemonName } from "../utils/pokemon";
-import { CODE_LENGTH, ROOM_POKEMON, type RoomCode, roomPokemonName } from "../utils/roomCode";
+import {
+  inviteLink,
+  CODE_LENGTH,
+  ROOM_POKEMON,
+  type RoomCode,
+  roomPokemonName,
+} from "../utils/roomCode";
 
 const PROBLEMS: Record<RoomProblem, string> = {
   "not-found": "No game found with those Pokémon. Check their order and try again.",
   blocked: "Found the game but couldn't connect. This Wi-Fi may keep devices apart.",
   offline: "Couldn't connect. Check that you're online.",
-  full: "That game is full.",
-  started: "That game has already started. Try again when the next one is dealt.",
-  "other-game": "That host is playing a different game. Open the same game to join.",
+  full: "Too many devices have joined that host.",
   lost: "Lost the connection to the host.",
 };
 
@@ -44,11 +50,11 @@ function CodePokemon({ id, size }: { id: number; size: number }) {
 }
 
 /** The host's code, numbered because the order matters. */
-function CodeDisplay({ code }: { code: RoomCode }) {
+function CodeDisplay({ code, label }: { code: RoomCode; label: string }) {
   return (
     <Box
       component="ol"
-      aria-label="Your game's Pokémon"
+      aria-label={label}
       sx={{ display: "flex", justifyContent: "center", gap: 2, p: 0, m: 0, listStyle: "none" }}
     >
       {code.map((id, i) => (
@@ -57,6 +63,38 @@ function CodeDisplay({ code }: { code: RoomCode }) {
           <CodePokemon id={id} size={96} />
         </Box>
       ))}
+    </Box>
+  );
+}
+
+/** Sends the invite with the device's share sheet, or copies it where there isn't one. */
+function InviteButton({ code }: { code: RoomCode }) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const url = inviteLink(code);
+  const send = async () => {
+    if (navigator.share) {
+      // Rejects when the player closes the sheet, which needs no response.
+      await navigator.share({ title: "Join my Pokémon game", url }).catch(() => {});
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setFailed(true);
+    }
+  };
+  return (
+    <Box sx={{ mt: 2, textAlign: "center" }}>
+      <Button variant="outlined" startIcon={<ShareIcon />} onClick={() => void send()}>
+        {copied ? "Link copied" : "Send invite link"}
+      </Button>
+      {failed && (
+        <Typography sx={{ mt: 1, fontSize: 13, overflowWrap: "anywhere", userSelect: "all" }}>
+          {url}
+        </Typography>
+      )}
     </Box>
   );
 }
@@ -128,9 +166,11 @@ function Waiting({ children }: { children: React.ReactNode }) {
 }
 
 /** The button and dialog for playing a game together with other devices. */
-export function RoomButton({ room }: { room: RoomControls }) {
-  const { state, guests } = room;
-  const [open, setOpen] = useState(false);
+export function RoomButton({ labelled = false }: { labelled?: boolean }) {
+  const room = useRoomContext();
+  const { state, connected } = room;
+  const { invite, dismissInvite } = room;
+  const [open, setOpen] = useState(invite !== null);
   const [picking, setPicking] = useState(false);
 
   // The game itself takes over once this device is in, and is interrupted if it drops out.
@@ -146,12 +186,11 @@ export function RoomButton({ room }: { room: RoomControls }) {
 
   const status =
     state.role === "host"
-      ? `Hosting, ${guests.length} connected`
+      ? `Hosting, ${connected} connected`
       : joined
         ? "Joined a game"
         : "Play on several devices";
-  const guestCount =
-    guests.length === 1 ? "1 device has joined" : `${guests.length} devices joined`;
+  const guestCount = connected === 1 ? "1 device has joined" : `${connected} devices joined`;
 
   const leave = () => {
     room.leave();
@@ -160,32 +199,68 @@ export function RoomButton({ room }: { room: RoomControls }) {
   const close = () => {
     setOpen(false);
     setPicking(false);
+    if (invite) dismissInvite();
     // Nothing worth keeping: a failed attempt would only reopen as it was.
     if (state.role && state.status === "failed") room.leave();
   };
 
   return (
     <>
-      <IconButton
-        aria-label={status}
-        title={status}
-        color="inherit"
-        size="small"
-        onClick={() => setOpen(true)}
-        sx={state.role ? { bgcolor: "rgba(128,128,128,0.35)" } : undefined}
-      >
-        <WifiIcon />
-      </IconButton>
+      {labelled ? (
+        <Button
+          variant={state.role ? "contained" : "outlined"}
+          startIcon={<WifiIcon />}
+          onClick={() => setOpen(true)}
+        >
+          {status}
+        </Button>
+      ) : (
+        <IconButton
+          aria-label={status}
+          title={status}
+          color="inherit"
+          size="small"
+          onClick={() => setOpen(true)}
+          sx={state.role ? { bgcolor: "rgba(128,128,128,0.35)" } : undefined}
+        >
+          <WifiIcon />
+        </IconButton>
+      )}
       <Dialog open={open} onClose={close} fullWidth maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 900 }}>
-          {state.role === "host" ? "Hosting" : picking ? "Join a game" : "Play on several devices"}
+          {state.role === "host"
+            ? "Hosting"
+            : invite
+              ? "You're invited!"
+              : picking
+                ? "Join a game"
+                : "Play on several devices"}
         </DialogTitle>
         <DialogContent>
-          {state.role === null && !picking && (
+          {state.role === null && invite && (
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <CodeDisplay code={invite} label="The game's Pokémon" />
+              <Typography sx={{ fontWeight: 900 }}>Who will you be?</Typography>
+              <AvatarPicker player={0} />
+              <Button
+                variant="contained"
+                size="large"
+                onClick={() => {
+                  dismissInvite();
+                  room.join(invite);
+                }}
+              >
+                Join this game
+              </Button>
+            </Box>
+          )}
+          {state.role === null && !invite && !picking && (
             <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <Typography>
                 One device hosts. The others join with its {CODE_LENGTH} Pokémon.
               </Typography>
+              <Typography sx={{ fontWeight: 900 }}>Who will you be?</Typography>
+              <AvatarPicker player={0} />
               <Button variant="contained" size="large" onClick={room.host}>
                 Host
               </Button>
@@ -207,11 +282,15 @@ export function RoomButton({ room }: { room: RoomControls }) {
           {state.role === "host" && state.status === "open" && (
             <>
               <Typography sx={{ mb: 2 }}>
-                On the other devices, open this game, choose Join, and tap these in order:
+                On the other devices, tap the Wi-Fi button, choose Join, and tap these in order:
               </Typography>
-              <CodeDisplay code={state.code} />
+              <CodeDisplay code={state.code} label="Your game's Pokémon" />
+              <InviteButton code={state.code} />
               <Typography role="status" sx={{ mt: 2, textAlign: "center", fontWeight: 700 }}>
                 {guestCount}
+              </Typography>
+              <Typography sx={{ mt: 1, textAlign: "center", color: "text.secondary" }}>
+                Whichever game you open, everyone goes with you.
               </Typography>
             </>
           )}
@@ -222,7 +301,12 @@ export function RoomButton({ room }: { room: RoomControls }) {
             </Waiting>
           )}
           {failed && state.problem && <Alert severity="error">{PROBLEMS[state.problem]}</Alert>}
-          {joined && <Typography>You&apos;re playing on the host&apos;s game.</Typography>}
+          {joined && (
+            <>
+              <Typography>You&apos;re following the host, who picks the games.</Typography>
+              <InviteButton code={state.code} />
+            </>
+          )}
         </DialogContent>
         <DialogActions>
           {failed && (
@@ -247,7 +331,7 @@ export function RoomButton({ room }: { room: RoomControls }) {
           )}
           {state.role !== null && (
             <Button color="error" onClick={leave}>
-              {state.role === "host" ? "Stop hosting" : "Leave"}
+              {state.role === "host" ? "Stop hosting" : "Disconnect"}
             </Button>
           )}
           <Button onClick={close}>{state.role === "host" ? "Done" : "Close"}</Button>

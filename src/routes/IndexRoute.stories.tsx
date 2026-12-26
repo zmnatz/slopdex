@@ -48,6 +48,9 @@ export const HomeFullPage: Story = {
     const menu = within(shell.getByRole("navigation", { name: "Activities" }));
     expect(menu.getByRole("link", { name: /memory match/i })).toBeVisible();
     expect(menu.getByRole("link", { name: /who's that pokémon/i })).toBeVisible();
+    for (const name of [/higher or lower/i, /guess who/i, /type showdown/i]) {
+      expect(menu.getByRole("link", { name })).toBeVisible();
+    }
 
     // On narrow viewports the sidebar is a drawer behind the hamburger menu —
     // open it the way a user would, so the mocked list rows become visible.

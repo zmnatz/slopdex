@@ -118,7 +118,7 @@ export function GameRoute() {
         Who&apos;s That Pokémon?
       </Typography>
       <Box sx={{ color: "primary.dark", mb: { xs: 1, md: 0 } }}>
-        <RoomButton room={room} />
+        <RoomButton />
       </Box>
       <Typography sx={{ display: { xs: "none", md: "block" }, color: "#666", mb: 3 }}>
         Guess who it is from the clues, then click the card or press Space to flip it over. Do it

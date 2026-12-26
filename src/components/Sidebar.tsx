@@ -1,7 +1,10 @@
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import GridViewRoundedIcon from "@mui/icons-material/GridViewRounded";
+import PersonSearchIcon from "@mui/icons-material/PersonSearch";
 import QuizIcon from "@mui/icons-material/Quiz";
+import SwapVertIcon from "@mui/icons-material/SwapVert";
 import SearchIcon from "@mui/icons-material/Search";
+import SportsKabaddiIcon from "@mui/icons-material/SportsKabaddi";
 import Accordion from "@mui/material/Accordion";
 import AccordionDetails from "@mui/material/AccordionDetails";
 import AccordionSummary from "@mui/material/AccordionSummary";
@@ -122,7 +125,8 @@ const ACTIVITY_LINK_SX = {
   px: 1.5,
   fontWeight: "bold",
   textTransform: "uppercase",
-  fontSize: 14,
+  fontSize: 12,
+  lineHeight: 1.2,
   "&:hover": { bgcolor: "secondary.dark" },
 } as const;
 
@@ -260,14 +264,32 @@ export const Sidebar = memo(function Sidebar({
         </Typography>
       </Box>
       <Box sx={{ p: 2.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
-        <LinkedButtonBase to="/game" sx={ACTIVITY_LINK_SX}>
-          <QuizIcon fontSize="small" />
-          Who&apos;s That Pokémon?
-        </LinkedButtonBase>
-        <LinkedButtonBase to="/memory" sx={ACTIVITY_LINK_SX}>
-          <GridViewRoundedIcon fontSize="small" />
-          Memory Match
-        </LinkedButtonBase>
+        <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1 }}>
+          <LinkedButtonBase
+            to="/game"
+            onClick={onNavigate}
+            sx={{ ...ACTIVITY_LINK_SX, gridColumn: "1 / -1" }}
+          >
+            <QuizIcon fontSize="small" />
+            Who&apos;s That Pokémon?
+          </LinkedButtonBase>
+          <LinkedButtonBase to="/memory" sx={ACTIVITY_LINK_SX}>
+            <GridViewRoundedIcon fontSize="small" />
+            Memory Match
+          </LinkedButtonBase>
+          <LinkedButtonBase to="/guess-who" onClick={onNavigate} sx={ACTIVITY_LINK_SX}>
+            <PersonSearchIcon fontSize="small" />
+            Guess Who?
+          </LinkedButtonBase>
+          <LinkedButtonBase to="/higher-lower" onClick={onNavigate} sx={ACTIVITY_LINK_SX}>
+            <SwapVertIcon fontSize="small" />
+            Higher or Lower
+          </LinkedButtonBase>
+          <LinkedButtonBase to="/type-showdown" onClick={onNavigate} sx={ACTIVITY_LINK_SX}>
+            <SportsKabaddiIcon fontSize="small" />
+            Type Showdown
+          </LinkedButtonBase>
+        </Box>
         <TextField
           placeholder="Search all generations..."
           aria-label="Search Pokémon"

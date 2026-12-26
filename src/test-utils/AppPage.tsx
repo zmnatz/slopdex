@@ -1,4 +1,5 @@
 import {
+  Outlet,
   RouterProvider,
   createMemoryHistory,
   createRootRoute,
@@ -6,6 +7,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { RoomProvider } from "../hooks/RoomContext";
 import { AppLayout } from "../routes/AppLayout";
 import { PokemonDetailRoute } from "../routes/PokemonDetailRoute";
 
@@ -49,7 +51,13 @@ function createAppPageRouter(
   content: () => ReactNode,
   initialEntry = "/",
 ): ReturnType<typeof createRouter> {
-  const rootRoute = createRootRoute();
+  const rootRoute = createRootRoute({
+    component: () => (
+      <RoomProvider>
+        <Outlet />
+      </RoomProvider>
+    ),
+  });
   const appLayoutRoute = createRoute({
     getParentRoute: () => rootRoute,
     id: "app",
@@ -75,8 +83,11 @@ function createAppPageRouter(
     path: "/memory",
     component: () => null,
   });
+  const otherGameRoutes = ["/guess-who", "/type-showdown", "/higher-lower"].map((path) =>
+    createRoute({ getParentRoute: () => appLayoutRoute, path, component: () => null }),
+  );
   const routeTree = rootRoute.addChildren([
-    appLayoutRoute.addChildren([indexRoute, pokemonRoute, gameRoute]),
+    appLayoutRoute.addChildren([indexRoute, pokemonRoute, gameRoute, ...otherGameRoutes]),
     memoryRoute,
   ]);
   return createRouter({

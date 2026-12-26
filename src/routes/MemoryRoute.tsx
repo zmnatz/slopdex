@@ -12,10 +12,12 @@ import { useTheme } from "@mui/material/styles";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MemoryCard } from "../components/MemoryCard";
 import { MemoryShowdown } from "../components/MemoryShowdown";
+import { PlayerAvatar, PlayerBadges, ShowTurn } from "../components/PlayerAvatar";
 import { RoomButton } from "../components/RoomButton";
 import { ShortcutsHelp } from "../components/ShortcutsHelp";
 import { TOTAL_POKEMON } from "../hooks/useGameRound";
 import { readScreenAngle, useMemoryGame } from "../hooks/useMemoryGame";
+import { usePlayerNames } from "../hooks/RoomContext";
 import { useReceivedMemoryGame } from "../hooks/useReceivedMemoryGame";
 import { useRoom } from "../hooks/useRoom";
 import { useSelectedCard } from "../hooks/useSelectedCard";
@@ -45,11 +47,11 @@ import {
   teams,
   winners,
 } from "../utils/memoryGame";
+import { hostPlayerKey } from "../utils/avatars";
+import { PLAYER_COLORS } from "../utils/players";
 import { MEMORY_SHORTCUTS } from "../utils/shortcuts";
 
 const SOLO_MATCH_COLOR = "#43a047";
-const PLAYER_COLORS = ["#1e88e5", "#fb8c00", "#43a047", "#8e24aa"];
-const playerName = (player: number) => `Player ${player + 1}`;
 
 const BUTTON_FOCUS_SX = { outline: "4px solid #1c1c2e", outlineOffset: 3 } as const;
 
@@ -75,12 +77,15 @@ function Scoreboard({
   players,
   game,
   here,
+  playerKeys,
 }: {
   players: number;
   game: GameState | null;
   /** The players using this device, when others are on other devices. */
   here: number[] | null;
+  playerKeys: string[];
 }) {
+  const nameOf = usePlayerNames(playerKeys);
   return (
     <Box
       data-testid="scoreboard"
@@ -117,10 +122,11 @@ function Scoreboard({
               opacity: away ? 0.4 : 1,
             }}
           >
-            <span>{playerName(player)}</span>
+            <PlayerAvatar playerKey={playerKeys[player]} size={24} />
+            <span>{nameOf(player)}</span>
             {away && <span>(left)</span>}
             {here?.includes(player) && <span>({here.length > 1 ? "here" : "you"})</span>}
-            <span aria-label={`${playerName(player)} score`}>{game?.scores[player] ?? 0}</span>
+            <span aria-label={`${nameOf(player)} score`}>{game?.scores[player] ?? 0}</span>
           </Box>
         );
       })}
@@ -220,10 +226,12 @@ function CardSpot({
 
 function ResultCard({
   game,
+  nameOf,
   onPlayAgain,
   delayMs = 0,
 }: {
   game: GameState;
+  nameOf: (player: number) => string;
   /** Absent on a guest's device: the host deals the next Board. */
   onPlayAgain?: () => void;
   delayMs?: number;
@@ -252,7 +260,7 @@ function ResultCard({
         }}
       >
         <Typography variant="h5" component="p" sx={{ fontWeight: 900 }}>
-          {finalMessage(game)}
+          {finalMessage(game, nameOf)}
         </Typography>
         {game.players > 1 && (
           <Typography sx={{ fontWeight: 700, fontSize: 20 }}>
@@ -278,13 +286,13 @@ function ResultCard({
   );
 }
 
-function finalMessage(game: GameState): string {
+function finalMessage(game: GameState, nameOf: (player: number) => string): string {
   const time = formatElapsed((game.finishedAt ?? 0) - (game.startedAt ?? 0));
   if (game.players === 1) return `All matched! ${time}`;
   const leaders = winners(game);
-  if (leaders.length === 1) return `${playerName(leaders[0])} wins!`;
+  if (leaders.length === 1) return `${nameOf(leaders[0])} wins!`;
   if (leaders.length === game.players) return "It's a tie!";
-  return `${leaders.map(playerName).join(" & ")} tie!`;
+  return `${leaders.map(nameOf).join(" & ")} tie!`;
 }
 
 const CARD_SIZE_STORAGE_KEY = "slopdex.memory.cardSize";
@@ -507,13 +515,22 @@ export function MemoryRoute() {
     ? [guestPlayer]
     : Array.from({ length: localPlayers }, (_, player) => player);
   const myTurn = game !== null && playersHere.includes(game.currentPlayer) && (!isGuest || joined);
+  const allSeats = received?.seats ?? seats;
+  const playerKeys = [
+    ...Array.from({ length: players - allSeats.length }, (_, i) => hostPlayerKey(i)),
+    ...allSeats,
+  ];
+  const nameOf = usePlayerNames(playerKeys);
+  const turnKey =
+    game && myTurn && game.phase === "playing" ? playerKeys[game.currentPlayer] : null;
   const flip = (index: number) => {
     if (!myTurn) return;
     if (isGuest) remote.flip(index);
     else local.flip(index);
   };
   const waitingForGuests =
-    !isGuest && guests.some((guest) => loadedBy[guest.id] !== local.game?.board.id);
+    !isGuest &&
+    (room.arriving || guests.some((guest) => loadedBy[guest.id] !== local.game?.board.id));
   const screenAngle = useSyncExternalStore(subscribeToScreenAngle, readScreenAngle);
 
   const commitCardSize = (size: number) => {
@@ -582,67 +599,91 @@ export function MemoryRoute() {
           bgcolor: "primary.main",
           color: "primary.contrastText",
           minHeight: 48,
+          // On a phone, the players get a line of their own.
+          flexWrap: isGuest ? "nowrap" : { xs: "wrap", md: "nowrap" },
           pt: "env(safe-area-inset-top)",
           pl: "max(8px, env(safe-area-inset-left))",
           pr: "max(16px, env(safe-area-inset-right))",
         }}
       >
-        <LinkedIconButton to="/" aria-label="Back to Pokédex" color="inherit">
-          <ArrowBackRoundedIcon />
-        </LinkedIconButton>
-        <ToggleButtonGroup
-          exclusive
-          size="small"
-          aria-label="Players"
-          value={isGuest ? null : localPlayers}
-          disabled={locked}
-          onChange={(_, value: PlayerCount | null) => value && setLocalPlayers(value)}
-          sx={{
-            "& .MuiToggleButton-root": {
-              color: "inherit",
-              borderColor: "currentColor",
-              px: { xs: 0.75, sm: 1.25 },
-              py: 0.25,
-              fontWeight: 700,
-              "&.Mui-selected": { color: "inherit", bgcolor: "rgba(255,255,255,0.3)" },
-              "&.Mui-disabled": { color: "inherit", opacity: 0.5 },
-            },
-          }}
-        >
-          {PLAYER_COUNTS.map((count) => (
-            <ToggleButton
-              key={count}
-              value={count}
-              // The joined devices need their places too.
-              disabled={locked || count + guests.length > MAX_PLAYERS}
-              aria-label={`${count} player${count > 1 ? "s" : ""}`}
+        {/* A guest goes where the host goes. */}
+        {!isGuest && (
+          <LinkedIconButton to="/" aria-label="Back to Pokédex" color="inherit">
+            <ArrowBackRoundedIcon />
+          </LinkedIconButton>
+        )}
+        {/* The host sets these for everyone. */}
+        {!isGuest && (
+          <>
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              aria-label="Players"
+              value={localPlayers}
+              disabled={locked}
+              onChange={(_, value: PlayerCount | null) => value && setLocalPlayers(value)}
+              sx={{
+                "& .MuiToggleButton-root": {
+                  color: "inherit",
+                  borderColor: "currentColor",
+                  px: { xs: 0.75, sm: 1.25 },
+                  py: 0.25,
+                  fontWeight: 700,
+                  "&.Mui-selected": { color: "inherit", bgcolor: "rgba(255,255,255,0.3)" },
+                  "&.Mui-disabled": { color: "inherit", opacity: 0.5 },
+                },
+              }}
             >
-              {count}P
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-        <Box sx={{ flex: 1, display: "flex", justifyContent: "center", minWidth: 0 }}>
-          <Slider
-            aria-label="Card size"
-            size="small"
-            min={0}
-            max={Math.max(0, sizeSteps.length - 1)}
-            step={1}
-            // Too many ticks would blur into a line.
-            marks={sizeSteps.length <= 24}
-            value={stepIndex}
-            disabled={locked || sizeSteps.length < 2}
-            getAriaValueText={cardCountLabel}
-            onChange={(_, step) => setCardSize(sizeSteps[step as number])}
-            onChangeCommitted={(_, step) => commitCardSize(sizeSteps[step as number])}
-            sx={{
-              maxWidth: 320,
-              color: "inherit",
-              "&.Mui-disabled": { color: "inherit", opacity: 0.4 },
-            }}
-          />
-        </Box>
-        <RoomButton room={room} />
+              {PLAYER_COUNTS.map((count) => (
+                <ToggleButton
+                  key={count}
+                  value={count}
+                  // The joined devices need their places too.
+                  disabled={locked || count + guests.length > MAX_PLAYERS}
+                  aria-label={`${count} player${count > 1 ? "s" : ""}`}
+                >
+                  {count}P
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+            <Box sx={{ flex: 1, display: "flex", justifyContent: "center", minWidth: 0 }}>
+              <Slider
+                aria-label="Card size"
+                size="small"
+                min={0}
+                max={Math.max(0, sizeSteps.length - 1)}
+                step={1}
+                // Too many ticks would blur into a line.
+                marks={sizeSteps.length <= 24}
+                value={stepIndex}
+                disabled={locked || sizeSteps.length < 2}
+                getAriaValueText={cardCountLabel}
+                onChange={(_, step) => setCardSize(sizeSteps[step as number])}
+                onChangeCommitted={(_, step) => commitCardSize(sizeSteps[step as number])}
+                sx={{
+                  maxWidth: 320,
+                  color: "inherit",
+                  "&.Mui-disabled": { color: "inherit", opacity: 0.4 },
+                }}
+              />
+            </Box>
+          </>
+        )}
+        {players > 1 && (
+          <>
+            <ShowTurn players={playersHere.flatMap((i) => playerKeys[i] ?? [])} active={turnKey} />
+            <Box
+              sx={
+                isGuest
+                  ? { flex: 1, minWidth: 0, py: 0.5, pl: 1, display: "flex" }
+                  : { order: { xs: 1, md: 0 }, flexBasis: { xs: "100%", md: "auto" }, py: 0.5 }
+              }
+            >
+              <PlayerBadges />
+            </Box>
+          </>
+        )}
+        <RoomButton />
         <ShortcutsHelp sections={[MEMORY_SHORTCUTS]} />
         <Timer game={game} />
       </Box>
@@ -651,6 +692,7 @@ export function MemoryRoute() {
         <Scoreboard
           players={players}
           game={game}
+          playerKeys={playerKeys}
           here={isGuest || seats.length > 0 ? playersHere : null}
         />
       )}
@@ -789,7 +831,12 @@ export function MemoryRoute() {
         {game?.phase === "finished" && game.players === 1 && (
           <CenteredOverlay>
             {/* Delayed so the final card finishes flipping first. */}
-            <ResultCard game={game} onPlayAgain={isGuest ? undefined : playAgain} delayMs={450} />
+            <ResultCard
+              nameOf={nameOf}
+              game={game}
+              onPlayAgain={isGuest ? undefined : playAgain}
+              delayMs={450}
+            />
           </CenteredOverlay>
         )}
 
@@ -797,12 +844,16 @@ export function MemoryRoute() {
           <MemoryShowdown
             key={game.finishedAt}
             teams={teams(game)}
-            labels={game.scores.map((_, player) => playerName(player))}
+            labels={game.scores.map((_, player) => nameOf(player))}
             colors={PLAYER_COLORS}
             winners={winners(game)}
           >
             <CenteredOverlay>
-              <ResultCard game={game} onPlayAgain={isGuest ? undefined : playAgain} />
+              <ResultCard
+                nameOf={nameOf}
+                game={game}
+                onPlayAgain={isGuest ? undefined : playAgain}
+              />
             </CenteredOverlay>
           </MemoryShowdown>
         )}

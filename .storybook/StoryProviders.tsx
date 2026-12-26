@@ -9,6 +9,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import { type ReactNode, createContext, useContext, useEffect, useState } from "react";
+import { RoomProvider } from "../src/hooks/RoomContext";
 import { FiltersProvider } from "../src/hooks/FiltersContext";
 import { theme } from "../src/theme";
 import { previewQueryClient } from "./query-client";
@@ -22,7 +23,11 @@ function StoryOutlet() {
 
 function createStoryRouter() {
   const rootRoute = createRootRoute({
-    component: StoryOutlet,
+    component: () => (
+      <RoomProvider>
+        <StoryOutlet />
+      </RoomProvider>
+    ),
   });
   const indexRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -44,7 +49,16 @@ function createStoryRouter() {
     path: "/memory",
     component: () => null,
   });
-  const routeTree = rootRoute.addChildren([indexRoute, pokemonRoute, gameRoute, memoryRoute]);
+  const otherGameRoutes = ["/guess-who", "/type-showdown", "/higher-lower"].map((path) =>
+    createRoute({ getParentRoute: () => rootRoute, path, component: () => null }),
+  );
+  const routeTree = rootRoute.addChildren([
+    indexRoute,
+    pokemonRoute,
+    gameRoute,
+    memoryRoute,
+    ...otherGameRoutes,
+  ]);
   return createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: ["/"] }),
