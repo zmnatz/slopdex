@@ -169,7 +169,8 @@ describe("hosting Memory Match", () => {
     // Sent together, before the host has rendered the first.
     pair.forEach((index) => guest.send({ type: "flip", boardId, index }));
     expect(score(3)).toBe("1");
-  });
+    // A Deal and two mismatches take 2.5 s of real time, too near the usual 5 s on a slow machine.
+  }, 10_000);
 
   it("ignores a guest's flip out of turn, or of a card that isn't there", async () => {
     const guest = await hostWithGuest();
