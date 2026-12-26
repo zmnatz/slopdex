@@ -35,6 +35,10 @@ interface TypeData {
 export const pokeApi = {
   listAll: (): Promise<PokemonListResponse> => pokemonClient.listPokemons(0, 1025),
 
+  /** Where a Pokémon's official artwork is, for when nothing else about it is needed. */
+  artworkUrl: (id: number): string =>
+    `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`,
+
   /**
    * Fetch an artwork image and return it as a base64 data URL, held in memory
    * so the game card reveals instantly with no network wait. Rejects on any

@@ -36,11 +36,23 @@ In **Who's That Pokémon?**, one draw→reveal cycle: a random Pokémon is drawn
 
 ### Who's That Pokémon?
 
-A round-based activity in the app. Each **Round** shows a random Pokémon's full card with its **identity obscured** — the name rendered as `???` and the artwork as a silhouette — while the rest of the card's information (stats, types, height, weight, base XP, abilities, moves, games, generation, genus, flavour text) and an auto-played cry remain visible as clues. Clicking the card flips it to **reveal** the identity (name + official artwork). Guessing happens among people in the real world: the app never accepts a guess input nor scores one.
+A round-based activity in the app. Each **Round** shows a random Pokémon's full card with its **identity obscured** — the name rendered as `???` and the artwork as a silhouette — while the rest of the card's information (stats, types, height, weight, base XP, abilities, moves, games, generation, genus, flavour text) and an auto-played cry remain visible as clues. Clicking the card flips it to **reveal** the identity (name + official artwork). Guessing happens among people in the real world: the app never accepts a guess input nor scores one. In a **Room**, every device shows the same card and any of them can flip it.
 
 ### Memory Match
 
-A timed matching activity in the app, separate from **Who's That Pokémon?**, for one to four players. Players flip cards two at a time to find every **Pair** on a **Board**. There is no time limit: play continues until every Pair is matched. A single player's only score is the elapsed time, from the end of the **Deal** to the final match. Several players take turns, scoring the Pairs they match: a mismatch passes the turn, and the most Pairs wins. No score is kept after the Board ends. The card size and player count can be changed until the **First move**. Cards show only a Pokémon's artwork, never its name or types.
+A timed matching activity in the app, separate from **Who's That Pokémon?**, for one to four players. Players flip cards two at a time to find every **Pair** on a **Board**. There is no time limit: play continues until every Pair is matched. A single player's only score is the elapsed time, from the end of the **Deal** to the final match. Several players take turns, scoring the Pairs they match: a mismatch passes the turn, and the most Pairs wins. No score is kept after the Board ends. The card size and player count can be changed until the **First move**. Cards show only a Pokémon's artwork, never its name or types. In a **Room**, the host may have several players on its own device and each **Guest** adds one, up to four in all; cards are disabled on a device when it isn't the turn of one of its players.
+
+### Room
+
+One activity (**Who's That Pokémon?** or **Memory Match**) played on several devices. The **host** device runs the game; each **Guest** device shows the host's game and asks it to act. Works between any devices that can reach each other, usually on the same Wi-Fi. See `docs/adr/0002-peer-to-peer-rooms.md`.
+
+### Room code
+
+The three different Pokémon, in order, that identify a **Room**. The host is given them at random from a fixed group of 12, and a guest joins by picking the same three in the same order. There is no further approval.
+
+### Guest
+
+A device that has joined a **Room**. In **Memory Match** it's one player, whose place is fixed at the **First move**: no new guest can join after that until the next Board. A guest that drops out is **away**, its turns skipped, and gets its place back if the same browser tab rejoins.
 
 ### First move
 

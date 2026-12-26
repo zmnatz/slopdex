@@ -1,5 +1,5 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { pokeApi } from "../utils/api";
 import { playCry } from "../utils/cry";
 import {
@@ -14,9 +14,9 @@ import {
   type MemoryPokemon,
   newGame,
   type PlayerCount,
-  shuffle,
 } from "../utils/memoryGame";
 import { getArtworkUrl } from "../utils/pokemon";
+import { shuffle } from "../utils/shuffle";
 import { TOTAL_POKEMON } from "./useGameRound";
 
 const LOAD_CONCURRENCY = 6;
@@ -31,7 +31,7 @@ export function readScreenAngle(): number {
   return window.screen.orientation?.angle ?? 0;
 }
 
-async function loadOne(client: QueryClient, id: number): Promise<MemoryPokemon> {
+export async function loadOne(client: QueryClient, id: number): Promise<MemoryPokemon> {
   const stringId = String(id);
   const pokeData = await client.fetchQuery({
     queryKey: ["pokemon", stringId],
@@ -168,15 +168,24 @@ export function useMemoryGame(area: Area | null, cardSize: number) {
 
   useEffect(() => () => currentCry.current?.pause(), []);
 
+  const setPlayers = useCallback((count: PlayerCount) => {
+    playersRef.current = count;
+    setPlayersState(count);
+    setGame((g) => g && gameReducer(g, { type: "setPlayers", players: count }));
+  }, []);
+
+  const setAway = useCallback(
+    (away: number[]) => setGame((g) => g && gameReducer(g, { type: "setAway", away })),
+    [],
+  );
+
   return {
     game,
     status,
     players,
-    setPlayers: (count: PlayerCount) => {
-      playersRef.current = count;
-      setPlayersState(count);
-      setGame((g) => g && gameReducer(g, { type: "setPlayers", players: count }));
-    },
+    setPlayers,
+    /** Mark the players whose device has dropped out. */
+    setAway,
     /** Deal the cards out; play and the timer begin once the last one lands. */
     start: () => {
       setStarted(true);
@@ -188,6 +197,13 @@ export function useMemoryGame(area: Area | null, cardSize: number) {
       currentCry.current = playCry(game.board.cards[index].pokemon.pokeData);
       setGame(gameReducer(game, { type: "flip", index, now: Date.now() }));
     },
+    /** A flip made on another device: ignored if it's out of turn or out of date. */
+    flipFor: (player: number, boardId: number, index: number) =>
+      setGame((g) => {
+        if (!g || g.board.id !== boardId || g.currentPlayer !== player) return g;
+        if (!g.board.cards[index]) return g;
+        return gameReducer(g, { type: "flip", index, now: Date.now() });
+      }),
     /** Deal a new Board at `size`, keeping as many of the current Pokémon as fit. */
     resize: (size: number) => void deal(size, pokemonOn(game), started),
     /** Deal a Board of newly drawn Pokémon, which waits for Start. */

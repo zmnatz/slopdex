@@ -12,9 +12,12 @@ import { useTheme } from "@mui/material/styles";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MemoryCard } from "../components/MemoryCard";
 import { MemoryShowdown } from "../components/MemoryShowdown";
+import { RoomButton } from "../components/RoomButton";
 import { ShortcutsHelp } from "../components/ShortcutsHelp";
 import { TOTAL_POKEMON } from "../hooks/useGameRound";
 import { readScreenAngle, useMemoryGame } from "../hooks/useMemoryGame";
+import { useReceivedMemoryGame } from "../hooks/useReceivedMemoryGame";
+import { useRoom } from "../hooks/useRoom";
 import { useSelectedCard } from "../hooks/useSelectedCard";
 import { LinkedIconButton } from "../utils/linkedComponents";
 import {
@@ -23,6 +26,7 @@ import {
   CARD_GAP,
   cardSizeSteps,
   cardSideFor,
+  commonArea,
   DEAL_FLIGHT_MS,
   dealStaggerMs,
   defaultCardSize,
@@ -36,6 +40,8 @@ import {
   PLAYER_COUNTS,
   quarterTurns,
   sameGrid,
+  shareGame,
+  type SharedGame,
   teams,
   winners,
 } from "../utils/memoryGame";
@@ -47,7 +53,34 @@ const playerName = (player: number) => `Player ${player + 1}`;
 
 const BUTTON_FOCUS_SX = { outline: "4px solid #1c1c2e", outlineOffset: 3 } as const;
 
-function Scoreboard({ players, game }: { players: number; game: GameState | null }) {
+const MAX_PLAYERS = 4;
+
+/** `prev` when `next` holds the same values, so nothing that depends on it runs again. */
+function keepIfSame<T>(prev: T, next: T): T {
+  return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+}
+
+/** What the host shares: `seats` are the guests' ids, in turn order after the host's players. */
+interface SharedMemory {
+  game: SharedGame | null;
+  players: PlayerCount;
+  seats: string[];
+}
+
+type MemoryMessage =
+  | { type: "loaded"; boardId: number }
+  | { type: "flip"; boardId: number; index: number };
+
+function Scoreboard({
+  players,
+  game,
+  here,
+}: {
+  players: number;
+  game: GameState | null;
+  /** The players using this device, when others are on other devices. */
+  here: number[] | null;
+}) {
   return (
     <Box
       data-testid="scoreboard"
@@ -62,6 +95,7 @@ function Scoreboard({ players, game }: { players: number; game: GameState | null
       }}
     >
       {Array.from({ length: players }, (_, player) => {
+        const away = game?.away.includes(player) ?? false;
         const active = game?.phase === "playing" && game.currentPlayer === player;
         return (
           <Box
@@ -80,9 +114,12 @@ function Scoreboard({ players, game }: { players: number; game: GameState | null
               bgcolor: active ? PLAYER_COLORS[player] : "transparent",
               border: `3px solid ${PLAYER_COLORS[player]}`,
               transition: "background-color 0.2s, color 0.2s",
+              opacity: away ? 0.4 : 1,
             }}
           >
             <span>{playerName(player)}</span>
+            {away && <span>(left)</span>}
+            {here?.includes(player) && <span>({here.length > 1 ? "here" : "you"})</span>}
             <span aria-label={`${playerName(player)} score`}>{game?.scores[player] ?? 0}</span>
           </Box>
         );
@@ -187,7 +224,8 @@ function ResultCard({
   delayMs = 0,
 }: {
   game: GameState;
-  onPlayAgain: () => void;
+  /** Absent on a guest's device: the host deals the next Board. */
+  onPlayAgain?: () => void;
   delayMs?: number;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -221,16 +259,20 @@ function ResultCard({
             Final score: {game.scores.join(" – ")}
           </Typography>
         )}
-        <Button
-          ref={buttonRef}
-          variant="contained"
-          color="secondary"
-          size="large"
-          onClick={onPlayAgain}
-          sx={{ fontWeight: 900, "&:focus-visible": BUTTON_FOCUS_SX }}
-        >
-          Play Again
-        </Button>
+        {onPlayAgain ? (
+          <Button
+            ref={buttonRef}
+            variant="contained"
+            color="secondary"
+            size="large"
+            onClick={onPlayAgain}
+            sx={{ fontWeight: 900, "&:focus-visible": BUTTON_FOCUS_SX }}
+          >
+            Play Again
+          </Button>
+        ) : (
+          <Typography>Waiting for the host to play again</Typography>
+        )}
       </Paper>
     </Fade>
   );
@@ -349,9 +391,20 @@ export function MemoryRoute() {
   );
   const [committedSize, setCommittedSize] = useState(cardSize);
 
+  /** Players on this device; each joined device adds one more. */
+  const [localPlayers, setLocalPlayers] = useState<PlayerCount>(1);
+  /** The guests with a place on the current Board, even if they have since dropped out. */
+  const [seats, setSeats] = useState<string[]>([]);
+  const [loadedBy, setLoadedBy] = useState<Record<string, number>>({});
+  const [guestAreas, setGuestAreas] = useState<Area[]>([]);
+  const dealArea = useMemo(() => area && commonArea(area, guestAreas), [area, guestAreas]);
+
   // Each slider step is a card size that deals a different grid in this area.
   // Every card needs a partner, so no Board can hold more than two of each Pokémon.
-  const sizeSteps = useMemo(() => (area ? cardSizeSteps(area, TOTAL_POKEMON * 2) : []), [area]);
+  const sizeSteps = useMemo(
+    () => (dealArea ? cardSizeSteps(dealArea, TOTAL_POKEMON * 2) : []),
+    [dealArea],
+  );
   const stepIndex = Math.max(
     0,
     sizeSteps.findLastIndex((size) => size <= cardSize),
@@ -359,13 +412,108 @@ export function MemoryRoute() {
   // The size on the slider's current step; a saved size between steps snaps to one.
   const stepSize = sizeSteps[stepIndex] ?? cardSize;
   const cardCountLabel = (step: number) => {
-    if (!area || sizeSteps.length === 0) return "";
-    const { cols, rows } = fitGrid(area, sizeSteps[step]);
+    if (!dealArea || sizeSteps.length === 0) return "";
+    const { cols, rows } = fitGrid(dealArea, sizeSteps[step]);
     return `${cols * rows} cards`;
   };
 
-  const { game, status, players, setPlayers, start, flip, resize, playAgain, retry } =
-    useMemoryGame(area, stepSize);
+  const local = useMemoryGame(dealArea, stepSize);
+  const { setPlayers, setAway, start, resize, playAgain } = local;
+  const localLocked = local.game?.firstMoveMade ?? false;
+
+  const sharedGame = useMemo(() => local.game && shareGame(local.game), [local.game]);
+  const shared = useMemo(
+    (): SharedMemory => ({ game: sharedGame, players: local.players, seats }),
+    [sharedGame, local.players, seats],
+  );
+  const room = useRoom<SharedMemory, Area | null, MemoryMessage>({
+    game: "memory",
+    shared,
+    info: area,
+    refuse: (guestId, others) => {
+      if (localLocked) return seats.includes(guestId) ? null : "started";
+      return localPlayers + others >= MAX_PLAYERS ? "full" : null;
+    },
+    onMessage: (guestId, message) => {
+      if (message.type === "loaded") {
+        setLoadedBy((all) => ({ ...all, [guestId]: message.boardId }));
+      } else {
+        const seat = seats.indexOf(guestId);
+        if (seat >= 0) local.flipFor(localPlayers + seat, message.boardId, message.index);
+      }
+    },
+  });
+  const { guests, received } = room;
+
+  // Places are settled at the first move; whoever drops out after that is away.
+  useEffect(() => {
+    if (!localLocked)
+      setSeats((prev) =>
+        keepIfSame(
+          prev,
+          guests.map((guest) => guest.id),
+        ),
+      );
+  }, [localLocked, guests]);
+  useEffect(() => {
+    setPlayers(Math.min(MAX_PLAYERS, localPlayers + seats.length) as PlayerCount);
+  }, [localPlayers, seats, setPlayers]);
+  useEffect(() => {
+    if (!localLocked) return;
+    const connected = new Set(guests.map((guest) => guest.id));
+    setAway(seats.flatMap((id, seat) => (connected.has(id) ? [] : [localPlayers + seat])));
+  }, [localLocked, guests, seats, localPlayers, setAway]);
+  useEffect(() => {
+    if (!localLocked)
+      setGuestAreas((prev) =>
+        keepIfSame(
+          prev,
+          guests.flatMap((guest) => guest.info ?? []),
+        ),
+      );
+  }, [localLocked, guests]);
+
+  // A device joining or leaving can change which Board suits every screen.
+  const dealtForAreas = useRef(guestAreas);
+  useEffect(() => {
+    if (dealtForAreas.current === guestAreas || !dealArea) return;
+    dealtForAreas.current = guestAreas;
+    const dealt = local.game?.board;
+    if (!dealt || !sameGrid(fitGrid(dealArea, stepSize), dealt)) resize(stepSize);
+    // Only the other screens matter: resizing this one must not deal again.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [guestAreas]);
+
+  const isGuest = received !== null;
+  const remote = useReceivedMemoryGame(
+    received?.game ?? null,
+    room.clockShift,
+    area,
+    (boardId, index) => room.send({ type: "flip", boardId, index }),
+  );
+  const joined = room.state.role === "guest" && room.state.status === "joined";
+  const { loadedBoardId } = remote;
+  const { send } = room;
+  useEffect(() => {
+    if (joined && loadedBoardId !== null) send({ type: "loaded", boardId: loadedBoardId });
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [joined, loadedBoardId]);
+
+  const { game, status, retry } = isGuest ? remote : local;
+  const players = received?.players ?? local.players;
+  const guestSeat = received?.seats.indexOf(room.guestId) ?? -1;
+  const guestPlayer = received && guestSeat >= 0 ? players - received.seats.length + guestSeat : -1;
+  const playersHere = isGuest
+    ? [guestPlayer]
+    : Array.from({ length: localPlayers }, (_, player) => player);
+  const myTurn = game !== null && playersHere.includes(game.currentPlayer) && (!isGuest || joined);
+  const flip = (index: number) => {
+    if (!myTurn) return;
+    if (isGuest) remote.flip(index);
+    else local.flip(index);
+  };
+  const waitingForGuests =
+    !isGuest && guests.some((guest) => loadedBy[guest.id] !== local.game?.board.id);
   const screenAngle = useSyncExternalStore(subscribeToScreenAngle, readScreenAngle);
 
   const commitCardSize = (size: number) => {
@@ -374,7 +522,7 @@ export function MemoryRoute() {
     if (size === previous) return;
     saveCardSize(size);
     // A size on the same grid would deal a new Board that looks no different.
-    if (area && sameGrid(fitGrid(area, size), fitGrid(area, previous))) return;
+    if (dealArea && sameGrid(fitGrid(dealArea, size), fitGrid(dealArea, previous))) return;
     resize(size);
   };
 
@@ -394,6 +542,7 @@ export function MemoryRoute() {
     game,
     arrangement,
     flip,
+    myTurn,
   );
   const selectColor =
     game && game.players > 1 ? PLAYER_COLORS[game.currentPlayer] : theme.palette.primary.main;
@@ -405,12 +554,12 @@ export function MemoryRoute() {
     if (readyBoardId !== null && document.activeElement === document.body) {
       startRef.current?.focus();
     }
-  }, [readyBoardId]);
-  const locked = game?.firstMoveMade ?? false;
+  }, [readyBoardId, waitingForGuests]);
+  const locked = isGuest || localLocked;
   // While the slider is dragged, or a Board is loading, outline the grid it will deal.
   const previewGrid =
-    area && status !== "error" && (cardSize !== committedSize || !board)
-      ? fitGrid(area, stepSize)
+    dealArea && !isGuest && status !== "error" && (cardSize !== committedSize || !board)
+      ? fitGrid(dealArea, stepSize)
       : null;
 
   return (
@@ -445,9 +594,9 @@ export function MemoryRoute() {
           exclusive
           size="small"
           aria-label="Players"
-          value={players}
+          value={isGuest ? null : localPlayers}
           disabled={locked}
-          onChange={(_, value: PlayerCount | null) => value && setPlayers(value)}
+          onChange={(_, value: PlayerCount | null) => value && setLocalPlayers(value)}
           sx={{
             "& .MuiToggleButton-root": {
               color: "inherit",
@@ -464,6 +613,8 @@ export function MemoryRoute() {
             <ToggleButton
               key={count}
               value={count}
+              // The joined devices need their places too.
+              disabled={locked || count + guests.length > MAX_PLAYERS}
               aria-label={`${count} player${count > 1 ? "s" : ""}`}
             >
               {count}P
@@ -491,11 +642,18 @@ export function MemoryRoute() {
             }}
           />
         </Box>
+        <RoomButton room={room} />
         <ShortcutsHelp sections={[MEMORY_SHORTCUTS]} />
         <Timer game={game} />
       </Box>
 
-      {players > 1 && <Scoreboard players={players} game={game} />}
+      {players > 1 && (
+        <Scoreboard
+          players={players}
+          game={game}
+          here={isGuest || seats.length > 0 ? playersHere : null}
+        />
+      )}
 
       <Box sx={{ flex: 1, minHeight: 0, position: "relative", p: 1 }}>
         <Box
@@ -516,7 +674,7 @@ export function MemoryRoute() {
               ref={boardRef}
               onKeyUp={(event) => event.key === "Tab" && show()}
               // A new Board gets new elements, so no card carries on a flight from the last one.
-              key={board.id}
+              key={`${isGuest ? "host" : "own"}-${board.id}`}
               data-testid="memory-board"
               aria-busy={game.phase === "dealing"}
               sx={{
@@ -556,7 +714,7 @@ export function MemoryRoute() {
                           : SOLO_MATCH_COLOR
                       }
                       faceUp={matched || game.flipped.includes(cardIndex)}
-                      disabled={game.phase !== "playing"}
+                      disabled={game.phase !== "playing" || !myTurn}
                       selected={marked === cardIndex}
                       selectColor={selectColor}
                       tabStop={selected === cardIndex}
@@ -593,13 +751,22 @@ export function MemoryRoute() {
           </CenteredOverlay>
         )}
 
-        {game?.phase === "ready" && (
+        {game?.phase === "ready" && isGuest && (
+          <CenteredOverlay>
+            <Paper elevation={6} role="status" sx={{ px: 4, py: 2, fontWeight: 900 }}>
+              Waiting for the host to start
+            </Paper>
+          </CenteredOverlay>
+        )}
+
+        {game?.phase === "ready" && !isGuest && (
           <CenteredOverlay>
             <Button
               ref={startRef}
               variant="contained"
               color="secondary"
               size="large"
+              disabled={waitingForGuests}
               onClick={(event) => {
                 // Started from the keyboard, so mark the first card as soon as it's dealt.
                 if (event.detail === 0) show();
@@ -614,7 +781,7 @@ export function MemoryRoute() {
                 "&:focus-visible": BUTTON_FOCUS_SX,
               }}
             >
-              Start
+              {waitingForGuests ? "Getting players ready..." : "Start"}
             </Button>
           </CenteredOverlay>
         )}
@@ -622,7 +789,7 @@ export function MemoryRoute() {
         {game?.phase === "finished" && game.players === 1 && (
           <CenteredOverlay>
             {/* Delayed so the final card finishes flipping first. */}
-            <ResultCard game={game} onPlayAgain={playAgain} delayMs={450} />
+            <ResultCard game={game} onPlayAgain={isGuest ? undefined : playAgain} delayMs={450} />
           </CenteredOverlay>
         )}
 
@@ -635,7 +802,7 @@ export function MemoryRoute() {
             winners={winners(game)}
           >
             <CenteredOverlay>
-              <ResultCard game={game} onPlayAgain={playAgain} />
+              <ResultCard game={game} onPlayAgain={isGuest ? undefined : playAgain} />
             </CenteredOverlay>
           </MemoryShowdown>
         )}

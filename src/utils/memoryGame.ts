@@ -1,3 +1,4 @@
+import { shuffle } from "./shuffle";
 import type { PokemonData } from "./types";
 
 export const MIN_CARD_SIZE = 64;
@@ -81,6 +82,8 @@ export interface GameState {
   players: PlayerCount;
   /** Index of the player whose turn it is. Always 0 in solo play. */
   currentPlayer: number;
+  /** Players whose device has dropped out: their turns are skipped. */
+  away: number[];
   /** Pairs matched by each player; index = player. */
   scores: number[];
   /** Which player matched each Pokémon (keyed by id), for coloring matches. */
@@ -94,16 +97,8 @@ export type GameAction =
   | { type: "dealt"; now: number }
   | { type: "flip"; index: number; now: number }
   | { type: "settleMismatch" }
-  | { type: "setPlayers"; players: PlayerCount };
-
-export function shuffle<T>(items: readonly T[]): T[] {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
+  | { type: "setPlayers"; players: PlayerCount }
+  | { type: "setAway"; away: number[] };
 
 export function sameGrid(a: Grid, b: Grid): boolean {
   return a.cols === b.cols && a.rows === b.rows;
@@ -156,6 +151,17 @@ export function cardSizeSteps(area: Area, maxCards = Number.POSITIVE_INFINITY): 
   return steps;
 }
 
+/**
+ * The space a Board must suit when it's shown on several screens: no longer or
+ * wider than any of them allows, whichever way each is held. Turned like `own`.
+ */
+export function commonArea(own: Area, others: readonly Area[]): Area {
+  const all = [own, ...others];
+  const long = Math.min(...all.map((a) => Math.max(a.width, a.height)));
+  const short = Math.min(...all.map((a) => Math.min(a.width, a.height)));
+  return own.width > own.height ? { width: long, height: short } : { width: short, height: long };
+}
+
 let boardsDealt = 0;
 
 /** Deal a shuffled Board holding each Pokémon exactly twice. */
@@ -184,6 +190,7 @@ export function newGame(board: Board, players: PlayerCount = 1): GameState {
     firstMoveMade: false,
     players,
     currentPlayer: 0,
+    away: [],
     scores: newScores(players),
     matchedBy: {},
     startedAt: null,
@@ -206,6 +213,15 @@ export function teams(state: GameState): MemoryPokemon[][] {
     if (pokemon) result[state.matchedBy[id] ?? 0].push(pokemon);
   }
   return result;
+}
+
+/** The next player still here, or the current one if everyone else is away. */
+function nextPlayer({ players, currentPlayer, away }: GameState): number {
+  for (let step = 1; step < players; step++) {
+    const player = (currentPlayer + step) % players;
+    if (!away.includes(player)) return player;
+  }
+  return currentPlayer;
 }
 
 export function canFlip(state: GameState, index: number): boolean {
@@ -257,13 +273,20 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return {
         ...state,
         flipped: [],
-        currentPlayer: (state.currentPlayer + 1) % state.players,
+        currentPlayer: nextPlayer(state),
       };
 
     case "setPlayers":
       if (state.firstMoveMade) return state;
       // Nothing is scored before the first move, so only the scoreboard changes.
       return { ...state, players: action.players, scores: newScores(action.players) };
+
+    case "setAway": {
+      const next = { ...state, away: action.away };
+      // Two face-up cards are a mismatch, which passes the turn when it settles.
+      const passes = action.away.includes(state.currentPlayer) && state.flipped.length < 2;
+      return passes ? { ...next, flipped: [], currentPlayer: nextPlayer(next) } : next;
+    }
   }
 }
 
@@ -330,4 +353,53 @@ export function formatElapsed(ms: number): string {
 
 export function defaultCardSize(viewport: Area): number {
   return Math.min(viewport.width, viewport.height) < 600 ? 80 : 140;
+}
+
+/** A game as its host sends it: each device loads the Pokémon for itself. */
+export interface SharedGame extends Omit<GameState, "board"> {
+  board: Grid & { id: number; landscape: boolean; pokemonIds: number[] };
+}
+
+export function shareGame({ board, ...rest }: GameState): SharedGame {
+  const { id, cols, rows, cards, orientation } = board;
+  return {
+    ...rest,
+    board: {
+      id,
+      cols,
+      rows,
+      landscape: orientation.landscape,
+      pokemonIds: cards.map((card) => card.pokemon.id),
+    },
+  };
+}
+
+/**
+ * How a device showing someone else's Board should treat it as having been
+ * dealt. On a screen held the other way, the Board starts out three
+ * quarter-turns round, and is upright once the device is turned to match.
+ */
+export function receivedOrientation(
+  boardLandscape: boolean,
+  device: DealOrientation,
+): DealOrientation {
+  const turned = boardLandscape !== device.landscape;
+  return { angle: device.angle - (turned ? 270 : 0), landscape: boardLandscape };
+}
+
+/** Rebuild a host's Board from Pokémon loaded on this device. */
+export function receiveBoard(
+  { id, cols, rows, pokemonIds }: SharedGame["board"],
+  pokemon: ReadonlyMap<number, MemoryPokemon>,
+  orientation: DealOrientation,
+): Board {
+  const seen = new Set<number>();
+  const cards = pokemonIds.map((pokemonId): MemoryCardData => {
+    const found = pokemon.get(pokemonId);
+    if (!found) throw new Error(`Pokémon ${pokemonId} hasn't been loaded`);
+    const key = `${pokemonId}-${seen.has(pokemonId) ? "b" : "a"}`;
+    seen.add(pokemonId);
+    return { key, pokemon: found };
+  });
+  return { id, cols, rows, cards, orientation };
 }
