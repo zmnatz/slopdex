@@ -1,11 +1,14 @@
 import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
-import { TYPE_COLORS, TYPE_ICONS } from "../utils/constants";
 import { getArtworkUrl, pokemonName } from "../utils/pokemon";
 import type { PokemonData } from "../utils/types";
+import { TypeBadge } from "./TypeBadge";
 
-/** A small Pokémon with its name and types: a button when `onClick` is given. */
+/**
+ * A small Pokémon with its name: a button when `onClick` is given. Its types are
+ * spelled out where the game turns on them; elsewhere the name is bigger instead.
+ */
 export function PokemonTile({
   pokeData,
   onClick,
@@ -13,6 +16,7 @@ export function PokemonTile({
   ruledOut = false,
   highlight,
   artSize = 96,
+  showTypes = false,
 }: {
   pokeData: PokemonData;
   onClick?: () => void;
@@ -23,16 +27,19 @@ export function PokemonTile({
   highlight?: string;
   /** The most the artwork may grow to, in pixels. */
   artSize?: number;
+  showTypes?: boolean;
 }) {
   const name = pokemonName(pokeData.name);
   const types = pokeData.types.map((t) => t.type.name);
-  const label = `${name}, ${types.join(" and ")}${ruledOut ? ", ruled out" : ""}`;
+  const label = `${name}${showTypes ? `, ${types.join(" and ")}` : ""}${ruledOut ? ", ruled out" : ""}`;
   const sx = {
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     width: "100%",
     minWidth: 0,
+    // The name and types are sized by the width of the tile.
+    containerType: "inline-size",
     p: 0.5,
     borderRadius: 2,
     bgcolor: "#fff",
@@ -53,21 +60,23 @@ export function PokemonTile({
         draggable={false}
         sx={{ width: "100%", maxWidth: artSize, aspectRatio: "1", objectFit: "contain" }}
       />
-      <Typography noWrap sx={{ maxWidth: "100%", fontWeight: 800, fontSize: { xs: 11, sm: 13 } }}>
+      <Typography
+        noWrap
+        sx={{
+          maxWidth: "100%",
+          fontWeight: 800,
+          fontSize: showTypes ? "clamp(11px, 13cqw, 16px)" : "clamp(13px, 13cqw, 24px)",
+        }}
+      >
         {name}
       </Typography>
-      <Box aria-hidden sx={{ display: "flex", gap: 0.5, fontSize: 12 }}>
-        {types.map((type) => (
-          <Box
-            key={type}
-            component="span"
-            title={type}
-            sx={{ bgcolor: TYPE_COLORS[type], borderRadius: 1, px: 0.5 }}
-          >
-            {TYPE_ICONS[type]}
-          </Box>
-        ))}
-      </Box>
+      {showTypes && (
+        <Box aria-hidden sx={{ display: "grid", gap: "3px", width: "100%", mt: 0.25 }}>
+          {types.map((type) => (
+            <TypeBadge key={type} type={type} />
+          ))}
+        </Box>
+      )}
     </>
   );
   return onClick ? (

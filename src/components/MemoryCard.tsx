@@ -115,7 +115,7 @@ export const MemoryCard = memo(function MemoryCard({
             src={artworkSrc}
             alt=""
             draggable={false}
-            sx={{ width: "88%", height: "88%", objectFit: "contain", opacity: matched ? 0.85 : 1 }}
+            sx={{ width: "97%", height: "97%", objectFit: "contain", opacity: matched ? 0.85 : 1 }}
           />
         </Box>
       </Box>

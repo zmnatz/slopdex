@@ -89,7 +89,7 @@ export function AvatarPicker({
             <PokemonTile
               key={id}
               pokeData={pokeData}
-              artSize={72}
+              artSize={96}
               highlight={id === chosen ? "#ffb300" : undefined}
               onClick={() => chooseAvatar(player, id)}
             />
