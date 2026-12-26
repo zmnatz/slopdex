@@ -49,8 +49,15 @@ export function PlayerAvatar({ playerKey, size }: { playerKey: string; size: num
   );
 }
 
-/** A name, and six Pokémon to go by, or another at random. `player` counts those on this device. */
-export function AvatarPicker({ player }: { player: number }) {
+/** A name, and six Pokémon to go by, `player` counts those on this device. */
+export function AvatarPicker({
+  player,
+  onSubmit,
+}: {
+  player: number;
+  /** Enter was pressed on the name. */
+  onSubmit: () => void;
+}) {
   const { ownAvatars, chooseAvatar, ownNames, setName } = useRoomContext();
   const { chosen, choices } = ownAvatars[player];
   const { pokemon, status, retry } = usePokemonSet(choices);
@@ -62,8 +69,14 @@ export function AvatarPicker({ player }: { player: number }) {
         fullWidth
         autoComplete="off"
         value={ownNames[player]}
+        onKeyDown={(event) => {
+          // Enter can also be finishing a composed character.
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          onSubmit();
+        }}
         onChange={(event) => setName(player, event.target.value)}
-        slotProps={{ htmlInput: { maxLength: MAX_NAME_LENGTH } }}
+        slotProps={{ htmlInput: { maxLength: MAX_NAME_LENGTH, enterKeyHint: "done" } }}
         sx={{ mt: 1, mb: 2 }}
       />
       {status === "error" && (
@@ -87,9 +100,6 @@ export function AvatarPicker({ player }: { player: number }) {
           );
         })}
       </Box>
-      <Button fullWidth sx={{ mt: 1 }} onClick={() => chooseAvatar(player, null)}>
-        Surprise me
-      </Button>
     </Box>
   );
 }
@@ -166,7 +176,9 @@ export function PlayerBadges() {
       </Box>
       <Dialog open={picking !== null} onClose={() => setPicking(null)} fullWidth maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 900 }}>Who are you?</DialogTitle>
-        <DialogContent>{picking !== null && <AvatarPicker player={picking} />}</DialogContent>
+        <DialogContent>
+          {picking !== null && <AvatarPicker player={picking} onSubmit={() => setPicking(null)} />}
+        </DialogContent>
         <DialogActions>
           <Button onClick={() => setPicking(null)}>Done</Button>
         </DialogActions>

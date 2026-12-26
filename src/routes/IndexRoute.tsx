@@ -7,7 +7,6 @@ import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import Typography from "@mui/material/Typography";
-import { RoomButton } from "../components/RoomButton";
 import { useRoomContext } from "../hooks/RoomContext";
 import { LinkedCardActionArea } from "../utils/linkedComponents";
 
@@ -64,14 +63,13 @@ export function IndexRoute() {
       }}
     >
       <Box sx={{ textAlign: "center" }}>
-        <RoomButton labelled />
         {state.role === "guest" && state.status === "joined" && (
-          <Typography role="status" sx={{ mt: 1, fontWeight: 700 }}>
+          <Typography role="status" sx={{ fontWeight: 700 }}>
             Waiting for the host to pick a game
           </Typography>
         )}
         {state.role === "host" && connected > 0 && (
-          <Typography role="status" sx={{ mt: 1, fontWeight: 700 }}>
+          <Typography role="status" sx={{ fontWeight: 700 }}>
             Pick a game and everyone goes with you
           </Typography>
         )}

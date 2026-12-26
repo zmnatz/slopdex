@@ -26,7 +26,6 @@ import {
   saveAvatars,
   saveNames,
 } from "../utils/avatars";
-import { drawPokemonIds } from "../utils/drawPokemon";
 import { playerName } from "../utils/players";
 import { drawRoomCode, readInvite, type RoomCode } from "../utils/roomCode";
 import { type Connection, joinRoom, type JoinProblem, openRoom } from "../utils/roomLink";
@@ -119,8 +118,8 @@ interface RoomContextValue {
   profiles: Profiles;
   /** The Pokémon of the players on this device, with what each can switch to. */
   ownAvatars: Avatar[];
-  /** Switch a player on this device to `pokemonId`, or to one at random. */
-  chooseAvatar: (player: number, pokemonId: number | null) => void;
+  /** Switch a player on this device to one of their choices. */
+  chooseAvatar: (player: number, pokemonId: number) => void;
   /** The names of the players on this device. */
   ownNames: string[];
   setName: (player: number, name: string) => void;
@@ -390,16 +389,11 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const chooseAvatar = useCallback((player: number, pokemonId: number | null) => {
-    const [random] = drawPokemonIds(1);
-    setOwnAvatars((all) =>
-      all.with(player, {
-        // One drawn at random takes the first place, so it can be seen and kept.
-        choices: pokemonId ? all[player].choices : [random, ...all[player].choices.slice(1)],
-        chosen: pokemonId ?? random,
-      }),
-    );
-  }, []);
+  const chooseAvatar = useCallback(
+    (player: number, pokemonId: number) =>
+      setOwnAvatars((all) => all.with(player, { ...all[player], chosen: pokemonId })),
+    [],
+  );
 
   const joined = state.role === "guest" && state.status === "joined";
   const target = !joined || !incoming ? null : incoming.game ? GAME_PATHS[incoming.game] : "/";

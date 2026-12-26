@@ -2,6 +2,7 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import { useEffect, useMemo, useState } from "react";
+import { MatchEnd, Reaction } from "../components/Celebration";
 import { GamePanel, LoadingPokemon, MultiDeviceGame } from "../components/MultiDeviceGame";
 import { ShowTurn } from "../components/PlayerAvatar";
 import { PokemonTile } from "../components/PokemonTile";
@@ -80,7 +81,7 @@ export function GuessWhoRoute() {
             You each get a secret Pokémon. Take turns asking yes-or-no questions out loud, rule out
             the ones it can&apos;t be, and guess the other player&apos;s first.
           </Typography>
-          <Typography>Tap the Wi-Fi button above to host or join.</Typography>
+          <Typography>Tap the Wi-Fi button in the menu bar to host or join.</Typography>
         </GamePanel>
       )}
     </MultiDeviceGame>
@@ -142,6 +143,15 @@ function Table({
   return (
     <>
       <ShowTurn players={[playerKey]} active={myTurn ? playerKey : null} />
+      {winner !== null && (
+        <MatchEnd
+          playerKeys={side === 0 ? [playerKey, opponentKey] : [opponentKey, playerKey]}
+          teams={view.secrets.map((id) => (id === null ? [] : [pokemon.get(id)!]))}
+          winners={[winner]}
+          player={side}
+          message={message}
+        />
+      )}
       <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
         {mine !== null && (
           <Box sx={{ width: 104, flexShrink: 0, textAlign: "center" }}>
@@ -151,12 +161,17 @@ function Table({
         )}
         <Box role="status" sx={{ flex: 1 }}>
           {lastGuess && winner === null && (
-            <Typography sx={{ color: "#666" }}>
-              {lastGuess.side === side ? "You" : them || "They"} guessed{" "}
-              {nameOf(lastGuess.pokemonId)}. Wrong!
-            </Typography>
+            // Keyed so that each wrong guess shakes.
+            <Reaction key={`${lastGuess.side} ${lastGuess.pokemonId}`} good={false}>
+              <Typography sx={{ color: "error.main", fontWeight: 800 }}>
+                {lastGuess.side === side ? "You" : them || "They"} guessed{" "}
+                {nameOf(lastGuess.pokemonId)}. Wrong!
+              </Typography>
+            </Reaction>
           )}
-          <Typography sx={{ fontWeight: 900, fontSize: 18 }}>{message}</Typography>
+          {winner === null && (
+            <Typography sx={{ fontWeight: 900, fontSize: 18 }}>{message}</Typography>
+          )}
         </Box>
         {winner !== null && theirs !== null && (
           <Box sx={{ width: 104, flexShrink: 0, textAlign: "center" }}>

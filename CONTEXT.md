@@ -52,7 +52,7 @@ An activity in the app for exactly two devices in a **Room**. Both show the same
 
 ### Type Showdown
 
-An activity in the app for two to four devices in a **Room**, one player each. Everyone is dealt five Pokémon, face up to all. Each round, every player secretly picks one they haven't used; once all have picked, they're revealed. A player scores a point for each opponent whose types theirs hit harder than they hit back, going by the better of its own types. The most points after five rounds wins. Not to be confused with **Showdown**, the animation in **Memory Match**.
+An activity in the app for two to four devices in a **Room**, one player each. Everyone is dealt five Pokémon, face up to all. Each round, every player secretly picks one they haven't used; once all have picked, they're revealed. A player scores a point for each opponent whose types theirs hit harder than they hit back, going by the better of its own types. The most points after five rounds wins. Not to be confused with **Showdown**, the animation that ends a match.
 
 ### Room
 
@@ -64,7 +64,7 @@ The three different Pokémon, in order, that identify a **Room**. The host is gi
 
 ### Player's Pokémon
 
-The Pokémon a player goes by, shown in the menu bar on their own device and beside their name in the scores. It starts out random; a player can switch to any of six, or draw another at random. In the menu bar it lights up when it's that player's turn. A player can also set a name, remembered on the device, which replaces "Player 1" and so on for everyone.
+The Pokémon a player goes by, shown in the menu bar on their own device and beside their name in the scores. It starts out random; a player can switch to any of six. In the menu bar it lights up when it's that player's turn. A player can also set a name, remembered on the device, which replaces "Player 1" and so on for everyone.
 
 ### Guest
 
@@ -84,7 +84,7 @@ In **Memory Match**, the animation that follows pressing Start. Before Start, a 
 
 ### Showdown
 
-In multiplayer **Memory Match**, the short animation after the final match. Each player's team (the Pokémon of the **Pairs** they matched) charges the centre and they clash three times. Then the winner's team leaps and the others fall and grey out; teams sharing the lead bounce instead. The result (the winner or tie, and the final score) is declared a few seconds after the final match. Skipped under reduced motion.
+In multiplayer **Memory Match**, the short animation after the final match. Each player's team (the Pokémon of the **Pairs** they matched) charges the centre and they clash three times. Then the winner's team leaps and the others fall and grey out; teams sharing the lead bounce instead. Other games use the same animation when a match ends, with each player's own Pokémon joined by any it played, and for each round of **Type Showdown**. The result (the winner or tie, and the final score) is declared a few seconds after the final match. Skipped under reduced motion.
 
 ### Selected card
 

@@ -4,7 +4,6 @@ import Typography from "@mui/material/Typography";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DetailBody, DetailCard } from "../components/DetailView";
 import { GameIdentityCard } from "../components/GameIdentityCard";
-import { RoomButton } from "../components/RoomButton";
 import { useArtwork } from "../hooks/useArtwork";
 import { buildQueue, refillQueue, useGameRound, usePrefetchBatch } from "../hooks/useGameRound";
 import { useRoom } from "../hooks/useRoom";
@@ -117,9 +116,6 @@ export function GameRoute() {
       >
         Who&apos;s That Pokémon?
       </Typography>
-      <Box sx={{ color: "primary.dark", mb: { xs: 1, md: 0 } }}>
-        <RoomButton />
-      </Box>
       <Typography sx={{ display: { xs: "none", md: "block" }, color: "#666", mb: 3 }}>
         Guess who it is from the clues, then click the card or press Space to flip it over. Do it
         again for the next Pokémon.

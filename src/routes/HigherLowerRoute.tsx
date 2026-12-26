@@ -4,6 +4,7 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import { useCallback, useMemo, useState } from "react";
+import { MatchEnd, PopIn, Reaction } from "../components/Celebration";
 import { GamePanel, LoadingPokemon, MultiDeviceGame } from "../components/MultiDeviceGame";
 import { ShowTurn } from "../components/PlayerAvatar";
 import { PlayerScores } from "../components/PlayerScores";
@@ -24,7 +25,7 @@ import {
   STATS,
   viewHigherLower,
 } from "../utils/higherLower";
-import { matchResult, PLAYER_COLORS } from "../utils/players";
+import { leadersOf, matchResult, PLAYER_COLORS } from "../utils/players";
 import { pokemonName } from "../utils/pokemon";
 
 const BEST_KEY = "slopdex.higherLower.best";
@@ -162,6 +163,7 @@ function Question({
   const right = rightAnswers(view, known, asked);
   // A finished game has already counted its last answers.
   const scores = view.scores.map((s, i) => s + (phase === "revealed" && right[i] ? 1 : 0));
+  const newBest = alone && scores[0] > 0 && scores[0] >= best;
   const canAnswer = connected && phase === "asking" && !answered[player];
   const waitingFor = answered.flatMap((done, i) => (done || away.includes(i) ? [] : [i]));
 
@@ -169,7 +171,7 @@ function Question({
     ? "Lost the host."
     : phase === "finished"
       ? alone
-        ? `Streak over: ${scores[0]} right`
+        ? `${newBest ? "Best streak yet" : "Streak over"}: ${scores[0]} right`
         : matchResult(scores, player, nameOf)
       : phase === "revealed"
         ? right[player]
@@ -186,12 +188,25 @@ function Question({
     const visible = which === "known" || revealed;
     return (
       <Box sx={{ flex: 1, minWidth: 0, maxWidth: 220, textAlign: "center" }}>
-        <PokemonTile pokeData={data} artSize={180} />
+        {which === "asked" && phase === "revealed" ? (
+          <Reaction key={round} good={right[player]}>
+            <PokemonTile pokeData={data} artSize={180} />
+          </Reaction>
+        ) : (
+          <PokemonTile pokeData={data} artSize={180} />
+        )}
         <Typography
           data-testid={`${which}-value`}
           sx={{ mt: 1, fontWeight: 900, fontSize: 24, color: "primary.dark" }}
         >
-          {visible ? `${stat.value(data)}${stat.unit}` : "?"}
+          {!visible ? (
+            "?"
+          ) : (
+            <PopIn key={`${round} ${which}`}>
+              {stat.value(data)}
+              {stat.unit}
+            </PopIn>
+          )}
         </Typography>
         <Typography sx={{ color: "#666", textTransform: "capitalize" }}>{stat.label}</Typography>
       </Box>
@@ -213,9 +228,27 @@ function Question({
           </Typography>
         </>
       )}
-      <Typography role="status" sx={{ textAlign: "center", fontWeight: 900, fontSize: 20 }}>
-        {message}
-      </Typography>
+      {phase === "finished" ? (
+        <MatchEnd
+          playerKeys={playerKeys.slice(0, scores.length)}
+          winners={alone ? (newBest ? [0] : []) : leadersOf(scores)}
+          player={player}
+          message={message}
+        />
+      ) : (
+        <Typography
+          role="status"
+          sx={{
+            textAlign: "center",
+            fontWeight: 900,
+            fontSize: 20,
+            color:
+              phase === "revealed" ? (right[player] ? "success.main" : "error.main") : undefined,
+          }}
+        >
+          {message}
+        </Typography>
+      )}
       <Box sx={{ display: "flex", justifyContent: "center", gap: 2 }}>
         {card("known")}
         {card("asked")}

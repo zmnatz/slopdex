@@ -11,5 +11,7 @@ body {
 #root {
   display: flex;
   height: 100vh;
+  /* What's visible, when a phone's browser bars cover part of the page. */
+  height: 100dvh;
   width: 100vw;
 }

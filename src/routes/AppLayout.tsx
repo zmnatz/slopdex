@@ -17,11 +17,12 @@ import { flushSync } from "react-dom";
 import { ErrorBoundary } from "react-error-boundary";
 import { HomeLink } from "../components/HomeLink";
 import { PlayerBadges } from "../components/PlayerAvatar";
+import { RoomButton } from "../components/RoomButton";
 import { ShortcutsHelp } from "../components/ShortcutsHelp";
 import { Sidebar } from "../components/Sidebar";
-import { useRoomContext } from "../hooks/RoomContext";
 import { usePokemonList } from "../hooks/usePokemonList";
 import { useShortcuts } from "../hooks/useShortcuts";
+import { MENU_BAR_SX, MENU_ICON_SX } from "../theme";
 import { focusContent } from "../utils/keyboard";
 import { GAME_SHORTCUTS, POKEMON_SHORTCUTS, SIDEBAR_SHORTCUTS } from "../utils/shortcuts";
 
@@ -148,11 +149,6 @@ export function AppLayout() {
     }
   });
 
-  const { state: roomState, turn } = useRoomContext();
-  const showPlayers =
-    turn !== null ||
-    (roomState.role !== null && (roomState.status === "open" || roomState.status === "joined"));
-
   const onGame = Boolean(useMatchRoute()({ to: "/game" }));
   const help = (
     <ShortcutsHelp
@@ -165,7 +161,7 @@ export function AppLayout() {
   );
 
   return (
-    <Box sx={{ display: "flex", height: "100vh", width: "100vw", overflow: "hidden" }}>
+    <Box sx={{ display: "flex", height: "100dvh", width: "100vw", overflow: "hidden" }}>
       {isDetailFetching && (
         <LinearProgress
           color="secondary"
@@ -175,13 +171,15 @@ export function AppLayout() {
       )}
       {isMobile && (
         <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
-          <Toolbar>
+          <Toolbar
+            disableGutters
+            sx={{ ...MENU_BAR_SX, minHeight: { xs: MENU_BAR_SX.minHeight }, px: 1, gap: 0.5 }}
+          >
             <IconButton
               color="inherit"
-              edge="start"
               aria-label="Open menu"
               onClick={() => setMobileOpen(true)}
-              sx={{ mr: 1 }}
+              sx={MENU_ICON_SX}
             >
               <MenuIcon />
             </IconButton>
@@ -195,6 +193,7 @@ export function AppLayout() {
             <Box sx={{ ml: "auto", minWidth: 0 }}>
               <PlayerBadges />
             </Box>
+            <RoomButton />
             {help}
           </Toolbar>
         </AppBar>
@@ -218,34 +217,21 @@ export function AppLayout() {
           position: "relative",
         }}
       >
-        {isMobile && <Toolbar />}
-        {!isMobile && showPlayers && (
+        {isMobile ? (
+          // Holds the fixed bar's place.
+          <Box sx={{ ...MENU_BAR_SX, flexShrink: 0 }} />
+        ) : (
           <Box
             component="header"
             sx={{
+              ...MENU_BAR_SX,
               display: "flex",
-              justifyContent: "center",
+              alignItems: "center",
+              gap: 1,
               flexShrink: 0,
-              py: 0.75,
+              px: 1,
               bgcolor: "primary.main",
               color: "primary.contrastText",
-            }}
-          >
-            <PlayerBadges />
-          </Box>
-        )}
-        {!isMobile && (
-          // Stacked in the main area's left padding, clear of the content.
-          <Box
-            sx={{
-              position: "absolute",
-              top: showPlayers ? 64 : 8,
-              left: 3,
-              zIndex: 1,
-              display: "flex",
-              flexDirection: "column",
-              gap: 0.5,
-              color: "primary.dark",
             }}
           >
             <IconButton
@@ -253,11 +239,15 @@ export function AppLayout() {
               aria-expanded={desktopOpen}
               title={`${desktopOpen ? "Hide" : "Show"} sidebar (S)`}
               color="inherit"
-              size="small"
+              sx={MENU_ICON_SX}
               onClick={() => setSidebarOpen(!desktopOpen)}
             >
               {desktopOpen ? <MenuOpenIcon /> : <MenuIcon />}
             </IconButton>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <PlayerBadges />
+            </Box>
+            <RoomButton labelled />
             {help}
           </Box>
         )}
