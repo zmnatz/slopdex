@@ -1,7 +1,7 @@
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
-import { useCallback, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { Battle } from "../components/Battle";
 import { battleMs } from "../utils/battle";
 import { MatchEnd, PopIn, STAGE } from "../components/Celebration";
@@ -9,6 +9,7 @@ import { GamePanel, LoadingPokemon, MultiDeviceGame } from "../components/MultiD
 import { ShowTurn } from "../components/PlayerAvatar";
 import { PlayerScores } from "../components/PlayerScores";
 import { PokemonTile } from "../components/PokemonTile";
+import { TypeBadge } from "../components/TypeBadge";
 import { usePlayerNames } from "../hooks/RoomContext";
 import { usePokemonSet } from "../hooks/usePokemonSet";
 import { MAX_DEVICES, useSeatedRoom } from "../hooks/useSeatedRoom";
@@ -189,7 +190,7 @@ function Match({
               outcome: noPoints ? "tie" : results[i].length > 0 ? "win" : "lose",
               fighters: (
                 <Box sx={{ width: fighting.length > 2 ? { xs: 88, sm: 120 } : 120 }}>
-                  <PokemonTile pokeData={pokemon.get(lastPicks[i]!)!} />
+                  <PokemonTile pokeData={pokemon.get(lastPicks[i]!)!} showTypes />
                 </Box>
               ),
             }))}
@@ -198,8 +199,13 @@ function Match({
           <Box sx={{ pb: 2, px: 1, textAlign: "center", color: "#fff" }}>
             <PopIn key={`${gameId} ${round}`} delayMs={battleMs(fighting.length)}>
               {fighting.map((i) => (
-                <Typography key={i} sx={{ fontWeight: 800 }}>
-                  {label(i)}:{" "}
+                <Typography key={i} sx={{ fontWeight: 800, my: 0.5 }}>
+                  {label(i)} {/* Again here, as the losers' tiles have gone grey. */}
+                  {typesOf(lastPicks[i]!).map((type) => (
+                    <Fragment key={type}>
+                      <TypeBadge type={type} />{" "}
+                    </Fragment>
+                  ))}
                   {results[i].length > 0
                     ? `+${results[i].length}, beats ${results[i]
                         .map((other) => (other === player ? "you" : nameOf(other)))
@@ -238,13 +244,13 @@ function Match({
                 display: "grid",
                 gridTemplateColumns: `repeat(${HAND_SIZE}, minmax(0, 1fr))`,
                 gap: 1,
-                maxWidth: i === player ? undefined : 480,
               }}
             >
               {remainingHand(view, i).map((id) => (
                 <PokemonTile
                   key={id}
                   pokeData={pokemon.get(id)!}
+                  showTypes
                   highlight={i === player && id === chosen ? PLAYER_COLORS[i] : undefined}
                   disabled={!canPick}
                   onClick={

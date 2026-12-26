@@ -187,13 +187,13 @@ function Question({
     const data = which === "known" ? known : asked;
     const visible = which === "known" || revealed;
     return (
-      <Box sx={{ flex: 1, minWidth: 0, maxWidth: 220, textAlign: "center" }}>
+      <Box sx={{ flex: 1, minWidth: 0, maxWidth: 300, textAlign: "center" }}>
         {which === "asked" && phase === "revealed" ? (
           <Reaction key={round} good={right[player]}>
-            <PokemonTile pokeData={data} artSize={180} />
+            <PokemonTile pokeData={data} artSize={280} />
           </Reaction>
         ) : (
-          <PokemonTile pokeData={data} artSize={180} />
+          <PokemonTile pokeData={data} artSize={280} />
         )}
         <Typography
           data-testid={`${which}-value`}
@@ -249,7 +249,7 @@ function Question({
           {message}
         </Typography>
       )}
-      <Box sx={{ display: "flex", justifyContent: "center", gap: 2 }}>
+      <Box sx={{ display: "flex", justifyContent: "center", gap: { xs: 1, sm: 2 } }}>
         {card("known")}
         {card("asked")}
       </Box>

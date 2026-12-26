@@ -156,7 +156,7 @@ function Table({
         {mine !== null && (
           <Box sx={{ width: 104, flexShrink: 0, textAlign: "center" }}>
             <Typography sx={{ fontWeight: 800, fontSize: 13 }}>Your Pokémon</Typography>
-            <PokemonTile pokeData={pokemon.get(mine)!} />
+            <PokemonTile pokeData={pokemon.get(mine)!} showTypes />
           </Box>
         )}
         <Box role="status" sx={{ flex: 1 }}>
@@ -178,7 +178,7 @@ function Table({
             <Typography sx={{ fontWeight: 800, fontSize: 13 }}>
               {them ? `${them}'s` : "Their"} Pokémon
             </Typography>
-            <PokemonTile pokeData={pokemon.get(theirs)!} />
+            <PokemonTile pokeData={pokemon.get(theirs)!} showTypes />
           </Box>
         )}
       </Box>
@@ -223,6 +223,7 @@ function Table({
           <PokemonTile
             key={id}
             pokeData={pokemon.get(id)!}
+            showTypes
             ruledOut={ruledOut.has(id)}
             disabled={!myTurn}
             onClick={() => tap(id)}
