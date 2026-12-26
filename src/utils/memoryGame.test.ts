@@ -4,6 +4,7 @@ import {
   canFlip,
   cardSideFor,
   cardSizeSteps,
+  commonArea,
   dealBoard,
   dealDurationMs,
   dealStaggerMs,
@@ -12,6 +13,9 @@ import {
   gameReducer,
   newGame,
   quarterTurns,
+  receiveBoard,
+  receivedOrientation,
+  shareGame,
   stepInGrid,
   teams,
   type GameState,
@@ -334,5 +338,61 @@ describe("stepInGrid", () => {
     expect(stepInGrid(grid, 3, { dx: -1, dy: 0 })).toBe(3);
     expect(stepInGrid(grid, 1, { dx: 0, dy: -1 })).toBe(1);
     expect(stepInGrid(grid, 4, { dx: 0, dy: 1 })).toBe(4);
+  });
+});
+
+describe("away players", () => {
+  const away = (state: GameState, players: number[]) =>
+    gameReducer(state, { type: "setAway", away: players });
+  const miss = (state: GameState) =>
+    gameReducer(flip(flip(state, 0), 2), { type: "settleMismatch" });
+
+  it("skips their turns until they're back", () => {
+    const state = away(gameWith([1, 2], 3), [1]);
+    expect(miss(state).currentPlayer).toBe(2);
+    expect(miss(away(state, [])).currentPlayer).toBe(1);
+  });
+
+  it("passes the turn, turning their card back, when they leave during it", () => {
+    const state = away(flip(gameWith([1, 2], 2), 0), [0]);
+    expect(state.currentPlayer).toBe(1);
+    expect(state.flipped).toEqual([]);
+  });
+
+  it("leaves a mismatch showing until it settles", () => {
+    const state = away(flip(flip(gameWith([1, 2], 2), 0), 2), [0]);
+    expect(state.flipped).toEqual([0, 2]);
+    expect(gameReducer(state, { type: "settleMismatch" }).currentPlayer).toBe(1);
+  });
+
+  it("keeps the turn with the only player left", () => {
+    expect(miss(away(gameWith([1, 2], 3), [1, 2])).currentPlayer).toBe(0);
+  });
+});
+
+describe("a Board on several devices", () => {
+  it("suits the smallest screen, held the host's way", () => {
+    const laptop = { width: 1200, height: 700 };
+    const phone = { width: 380, height: 650 };
+    expect(commonArea(laptop, [phone])).toEqual({ width: 650, height: 380 });
+    expect(commonArea(phone, [laptop])).toEqual(phone);
+    expect(commonArea(laptop, [])).toEqual(laptop);
+  });
+
+  it("is rebuilt with the same cards in the same places", () => {
+    const { board } = gameWith([1, 2, 3]);
+    const loaded = new Map([1, 2, 3].map((id) => [id, pokemon(id)]));
+    expect(receiveBoard(shareGame(gameWith([1, 2, 3])).board, loaded, upright).cards).toEqual(
+      board.cards,
+    );
+  });
+
+  it("turns to fit a phone held the other way, and back when the phone turns", () => {
+    const portrait = { angle: 0, landscape: false };
+    const dealt = receivedOrientation(true, portrait);
+    expect(quarterTurns(dealt, portrait) % 2).toBe(1);
+    expect(quarterTurns(dealt, { angle: 90, landscape: true }) % 2).toBe(0);
+    expect(quarterTurns(dealt, { angle: 270, landscape: true }) % 2).toBe(0);
+    expect(quarterTurns(receivedOrientation(false, portrait), portrait)).toBe(0);
   });
 });

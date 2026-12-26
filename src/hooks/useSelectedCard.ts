@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { isControl } from "../utils/keyboard";
 import { type Arrangement, type GameState, stepInGrid } from "../utils/memoryGame";
 import { useShortcuts } from "./useShortcuts";
@@ -19,12 +19,15 @@ export function useSelectedCard(
   game: GameState | null,
   arrangement: Arrangement | null,
   flip: (index: number) => void,
+  /** Whether this device may pick a card now: false during another device's turn. */
+  enabled = true,
 ) {
   const boardRef = useRef<HTMLDivElement>(null);
   /** Index into the Board's cards, so it stays on its card when the Board rotates. */
   const [selected, setSelected] = useState(0);
   const [shown, setShown] = useState(false);
   const playing = game?.phase === "playing";
+  const active = playing && enabled;
   const boardId = game?.board.id;
 
   const focusCard = (index: number) =>
@@ -38,19 +41,20 @@ export function useSelectedCard(
     focusCard(index);
   };
 
-  // Each Board's play begins on its top-left card.
-  useEffect(() => {
+  // Each Board's play begins on its top-left card. A layout effect, so it can't
+  // land after, and undo, a selection the player makes as soon as play begins.
+  useLayoutEffect(() => {
     if (!playing || !arrangement) return;
     const first = arrangement.order[0];
     setSelected(first);
     // Without taking focus from a control, such as the card size slider.
-    if (document.activeElement === document.body) focusCard(first);
+    if (enabled && document.activeElement === document.body) focusCard(first);
     // Rotating the Board mid-play must not move the selection.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [boardId, playing]);
 
   useShortcuts((event) => {
-    if (!playing || !arrangement) return;
+    if (!active || !arrangement) return;
     const step = ARROW_STEPS[event.key];
     const flipping = event.key === " " || event.key === "Enter";
     if (!step && !flipping) return;
@@ -77,7 +81,7 @@ export function useSelectedCard(
     boardRef,
     selected,
     /** The card to mark on screen, if any. */
-    marked: playing && shown ? selected : null,
+    marked: active && shown ? selected : null,
     /** The mouse moved onto a card: select and mark it. */
     hover: select,
     /** A card took focus, which moves the selection without marking it. */

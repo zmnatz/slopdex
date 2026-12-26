@@ -49,6 +49,8 @@ export function GameIdentityCard({
   speciesData,
   flipping = false,
   artworkSrc,
+  revealed: controlledRevealed,
+  onRevealedChange,
   onNext,
 }: {
   pokemonId: number;
@@ -56,15 +58,20 @@ export function GameIdentityCard({
   speciesData: SpeciesData;
   flipping?: boolean;
   artworkSrc?: string;
+  /** Set, with `onRevealedChange`, when several devices share the card. */
+  revealed?: boolean;
+  onRevealedChange?: (revealed: boolean) => void;
   onNext: () => void;
 }) {
-  const [revealed, setRevealed] = useState(false);
+  const [ownRevealed, setOwnRevealed] = useState(false);
+  const revealed = controlledRevealed ?? ownRevealed;
+  const setRevealed = onRevealedChange ?? setOwnRevealed;
   const masked = !revealed;
   const prevId = useRef(pokemonId);
   useEffect(() => {
     if (prevId.current !== pokemonId) {
       prevId.current = pokemonId;
-      setRevealed(false);
+      setOwnRevealed(false);
     }
   }, [pokemonId]);
 
@@ -90,7 +97,7 @@ export function GameIdentityCard({
       cardRef.current?.scrollIntoView?.({ block: "nearest" });
       advance();
     } else if (event.key.toLowerCase() === "f" && !event.repeat && !flipping) {
-      setRevealed((r) => !r);
+      setRevealed(!revealed);
     }
   });
 
@@ -100,7 +107,7 @@ export function GameIdentityCard({
       color="primary"
       onClick={(event) => {
         event.stopPropagation();
-        setRevealed((r) => !r);
+        setRevealed(!revealed);
       }}
       size="small"
     >
